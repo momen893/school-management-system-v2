@@ -21,12 +21,12 @@ const esc = (v: unknown) =>
     .replace(/>/g, '&gt;')
     .replace(/"/g, '&quot;');
 
-const BREAKS: Record<number, string> = { 2: 'Ø§ÙØ§Ø³ØªØ±Ø§Ø­Ø© Ø§ÙØ£ÙÙÙ (9:35 - 9:55)', 4: 'Ø§ÙØ§Ø³ØªØ±Ø§Ø­Ø© Ø§ÙØ«Ø§ÙÙØ© (11:30 - 11:45)' };
+const BREAKS: Record<number, string> = { 2: 'الاستراحة الأولى (9:35 - 9:55)', 4: 'الاستراحة الثانية (11:30 - 11:45)' };
 
 const LOGO = `<svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5M9 7h1m-1 4h1m4-4h1m-1 4h1m-5 10v-5a1 1 0 011-1h2a1 1 0 011 1v5m-4 0h4"/></svg>`;
 
 function classLabel(c?: ClassRow) {
-  return c ? `Ø§ÙØµÙ ${c.grade} â Ø§ÙØ´Ø¹Ø¨Ø© ${sectionLabel(c.section)}` : 'â';
+  return c ? `الصف ${c.grade} – الشعبة ${sectionLabel(c.section)}` : '—';
 }
 function classShort(c?: ClassRow) {
   return c ? `${c.grade} / ${sectionLabel(c.section)}` : 'â';
@@ -37,15 +37,15 @@ function header(ctx: PrintCtx, title: string, now: Date) {
   <header class="hdr">
     <div class="hdr-side">
       <div class="school">${esc(ctx.schoolName)}</div>
-      <div class="muted">Ø§ÙÙØ±Ø­ÙØ© Ø§ÙØ§Ø¨ØªØ¯Ø§Ø¦ÙØ©</div>
-      <div class="muted">Ø§ÙØ¹Ø§Ù Ø§ÙØ¯Ø±Ø§Ø³Ù: ${esc(ctx.data.settings.academic_year || academicYear(now))}</div>
+      <div class="muted">المرحلة الابتدائية</div>
+      <div class="muted">العام الدراسي: ${esc(ctx.data.settings.academic_year || academicYear(now))}</div>
     </div>
     <div class="hdr-center">
       <div class="logo">${LOGO}</div>
       <div class="title">${esc(title)}</div>
     </div>
     <div class="hdr-side left">
-      <div class="muted">ØªØ§Ø±ÙØ® Ø§ÙØ¥ØµØ¯Ø§Ø±</div>
+      <div class="muted">تاريخ الإصدار</div>
       <div class="date">${esc(formatDateAr(now))}</div>
       <div class="muted small">${esc(formatHijri(now))}</div>
     </div>
@@ -58,21 +58,21 @@ function chips(items: [string, string][]) {
 
 function footer(ctx: PrintCtx, signers: string[], page: number, total: number, now: Date) {
   const names: Record<string, string> = {
-    'ÙØ¯ÙØ± Ø§ÙÙØ¯Ø±Ø³Ø©': ctx.data.settings.principal_name || '',
-    'ÙÙÙÙ Ø§ÙØ´Ø¤ÙÙ Ø§ÙØªØ¹ÙÙÙÙØ©': ctx.data.settings.deputy_name || '',
+    'مدير المدرسة': ctx.data.settings.principal_name || '',
+    'وكيل الشؤون التعليمية': ctx.data.settings.deputy_name || '',
   };
   return `
   <footer class="ftr">
     <div class="signs">
       ${signers
         .map(
-          (s) => `<div class="sign"><div class="sign-t">${esc(s)}</div><div class="sign-n">${esc(names[s] || '')}</div><div class="sign-l">Ø§ÙØªÙÙÙØ¹: ..........................</div></div>`,
+          (s) => `<div class="sign"><div class="sign-t">${esc(s)}</div><div class="sign-n">${esc(names[s] || '')}</div><div class="sign-l">التوقيع: ..........................</div></div>`,
         )
         .join('')}
     </div>
     <div class="footline">
-      <span>School Management System â ØµØ¯Ø± Ø¢ÙÙØ§Ù ÙÙ ÙØ¸Ø§Ù Ø¥Ø¯Ø§Ø±Ø© Ø§ÙÙØ¯Ø±Ø³Ø© Ø¨ØªØ§Ø±ÙØ® ${esc(formatDateAr(now))}</span>
-      <span>ØµÙØ­Ø© ${page} ÙÙ ${total}</span>
+      <span>School Management System — صدر آلياً من نظام إدارة المدرسة بتاريخ ${esc(formatDateAr(now))}</span>
+      <span>صفحة ${page} من ${total}</span>
     </div>
   </footer>`;
 }
@@ -81,8 +81,8 @@ function cellHtml(ctx: PrintCtx, list: Entry[], mode: 'class' | 'teacher') {
   if (!list.length) return `<td class="empty">â</td>`;
   const { classes, teachers } = ctx.data;
   if (list.length > 1) {
-    const names = list.map((e) => (mode === 'class' ? teachers.find((x) => x.id === e.teacher_id)?.name : classShort(classes.find((x) => x.id === e.class_id))) || '').join(' Ø ');
-    return `<td class="clash"><div class="cell" style="border-right-color:#dc2626;background:#fee2e2"><div class="c-top" style="color:#b91c1c">â  ØªØ¹Ø§Ø±Ø¶ (${list.length})</div><div class="c-bot">${esc(names)}</div></div></td>`;
+    const names = list.map((e) => (mode === 'class' ? teachers.find((x) => x.id === e.teacher_id)?.name : classShort(classes.find((x) => x.id === e.class_id))) || '').join(' ، ');
+    return `<td class="clash"><div class="cell" style="border-right-color:#dc2626;background:#fee2e2"><div class="c-top" style="color:#b91c1c">⚠ تعارض (${list.length})</div><div class="c-bot">${esc(names)}</div></div></td>`;
   }
   const inner = list
     .map((e) => {
@@ -100,10 +100,10 @@ function cellHtml(ctx: PrintCtx, list: Entry[], mode: 'class' | 'teacher') {
 function weeklyTable(ctx: PrintCtx, pick: (day: string, period: number) => Entry[], mode: 'class' | 'teacher') {
   let rows = '';
   for (const p of PERIODS) {
-    rows += `<tr><th class="per"><div class="pn">Ø§ÙØ­ØµØ© ${p.num}</div><div class="pt">${p.time}</div></th>${DAYS.map((d) => cellHtml(ctx, pick(d, p.num), mode)).join('')}</tr>`;
+    rows += `<tr><th class="per"><div class="pn">الحصة ${p.num}</div><div class="pt">${p.time}</div></th>${DAYS.map((d) => cellHtml(ctx, pick(d, p.num), mode)).join('')}</tr>`;
     if (BREAKS[p.num]) rows += `<tr class="brk"><td colspan="${DAYS.length + 1}">${BREAKS[p.num]}</td></tr>`;
   }
-  return `<table class="grid"><thead><tr><th class="corner">Ø§ÙØ­ØµØ© / Ø§ÙÙÙÙ</th>${DAYS.map((d) => `<th>${d}</th>`).join('')}</tr></thead><tbody>${rows}</tbody></table>`;
+  return `<table class="grid"><thead><tr><th class="corner">الحصة / اليوم</th>${DAYS.map((d) => `<th>${d}</th>`).join('')}</tr></thead><tbody>${rows}</tbody></table>`;
 }
 
 function summaryTable(head: string[], rows: string[][]) {
@@ -124,20 +124,20 @@ function classWeekly(ctx: PrintCtx, cls: ClassRow, now: Date) {
     const t = ctx.data.teachers.find((x) => x.id === e.teacher_id);
     if (t) s.teachers.add(t.name);
   }
-  const rows = [...bySubject.entries()].map(([k, v]) => [ctx.subjectLabel(k), [...v.teachers].join('Ø '), String(v.count)]);
+  const rows = [...bySubject.entries()].map(([k, v]) => [ctx.subjectLabel(k), [...v.teachers].join('، '), String(v.count)]);
   return {
-    title: 'Ø§ÙØ¬Ø¯ÙÙ Ø§ÙØ¯Ø±Ø§Ø³Ù Ø§ÙØ£Ø³Ø¨ÙØ¹Ù',
-    signers: ['ÙÙÙÙ Ø§ÙØ´Ø¤ÙÙ Ø§ÙØªØ¹ÙÙÙÙØ©', 'ÙØ¯ÙØ± Ø§ÙÙØ¯Ø±Ø³Ø©'],
+    title: 'الجدول الدراسي الأسبوعي',
+    signers: ['وكيل الشؤون التعليمية', 'مدير المدرسة'],
     body: `
       ${chips([
-        ['Ø§ÙØµÙ', cls.grade],
-        ['Ø§ÙØ´Ø¹Ø¨Ø©', sectionLabel(cls.section)],
-        ['Ø§ÙØ£ÙØ§Ù', 'Ø§ÙØ£Ø­Ø¯ â Ø§ÙØ®ÙÙØ³'],
-        ['ÙØ¬ÙÙØ¹ Ø§ÙØ­ØµØµ', `${entries.length} Ø­ØµØ©`],
+        ['الصف', cls.grade],
+        ['الشعبة', sectionLabel(cls.section)],
+        ['الأيام', 'الأحد – الخميس'],
+        ['مجموع الحصص', `${entries.length} حصة`],
       ])}
       ${weeklyTable(ctx, (d, p) => entries.filter((e) => e.day === d && e.period === p), 'class')}
-      <div class="sec-t">ØªÙØ²ÙØ¹ Ø§ÙÙÙØ§Ø¯ ÙØ§ÙÙØ¯Ø±Ø³ÙÙ</div>
-      ${summaryTable(['Ø§ÙÙØ§Ø¯Ø©', 'Ø§ÙÙØ¯Ø±Ø³', 'Ø¹Ø¯Ø¯ Ø§ÙØ­ØµØµ'], rows) || '<p class="none">ÙØ§ ØªÙØ¬Ø¯ Ø­ØµØµ ÙØ³Ø¬ÙØ© ÙÙØ°Ù Ø§ÙØ´Ø¹Ø¨Ø©.</p>'}`,
+      <div class="sec-t">توزيع المواد والمدرسين</div>
+      ${summaryTable(['المادة', 'المدرس', 'عدد الحصص'], rows) || '<p class="none">لا توجد حصص مسجلة لهذه الشعبة.</p>'}`,
   };
 }
 
@@ -151,23 +151,23 @@ function classDaily(ctx: PrintCtx, cls: ClassRow, day: string) {
     rows += `<tr>
       <th class="per"><div class="pn">${p.num}</div></th>
       <td class="time">${p.time}</td>
-      <td><div class="dsub" style="border-right-color:${color}">${e ? esc(ctx.subjectLabel(e.subject)) : '<span class="faint">Ø­ØµØ© ÙØ§Ø±ØºØ©</span>'}</div></td>
+      <td><div class="dsub" style="border-right-color:${color}">${e ? esc(ctx.subjectLabel(e.subject)) : '<span class="faint">حصة فارغة</span>'}</div></td>
       <td>${esc(t?.name || 'â')}</td>
       <td class="notes"></td>
     </tr>`;
     if (BREAKS[p.num]) rows += `<tr class="brk"><td colspan="5">${BREAKS[p.num]}</td></tr>`;
   }
   return {
-    title: `Ø§ÙØ¬Ø¯ÙÙ Ø§ÙÙÙÙÙ â ÙÙÙ ${day}`,
-    signers: ['ÙÙÙÙ Ø§ÙØ´Ø¤ÙÙ Ø§ÙØªØ¹ÙÙÙÙØ©', 'ÙØ¯ÙØ± Ø§ÙÙØ¯Ø±Ø³Ø©'],
+    title: `الجدول اليومي – يوم ${day}`,
+    signers: ['وكيل الشؤون التعليمية', 'مدير المدرسة'],
     body: `
       ${chips([
-        ['Ø§ÙØµÙ', cls.grade],
-        ['Ø§ÙØ´Ø¹Ø¨Ø©', sectionLabel(cls.section)],
-        ['Ø§ÙÙÙÙ', day],
-        ['Ø­ØµØµ Ø§ÙÙÙÙ', `${entries.length} ÙÙ ${PERIODS.length}`],
+        ['الصف', cls.grade],
+        ['الشعبة', sectionLabel(cls.section)],
+        ['اليوم', day],
+        ['حصص اليوم', `${entries.length} من ${PERIODS.length}`],
       ])}
-      <table class="grid daily"><thead><tr><th style="width:16mm">Ø§ÙØ­ØµØ©</th><th style="width:32mm">Ø§ÙØªÙÙÙØª</th><th>Ø§ÙÙØ§Ø¯Ø©</th><th>Ø§ÙÙØ¯Ø±Ø³</th><th style="width:36mm">ÙÙØ§Ø­Ø¸Ø§Øª</th></tr></thead><tbody>${rows}</tbody></table>`,
+      <table class="grid daily"><thead><tr><th style="width:16mm">الحصة</th><th style="width:32mm">التوقيت</th><th>المادة</th><th>المدرس</th><th style="width:36mm">ملاحظات</th></tr></thead><tbody>${rows}</tbody></table>`,
   };
 }
 
@@ -186,25 +186,25 @@ function teacherWeekly(ctx: PrintCtx, t: Teacher) {
       const cb = ctx.data.classes.find((c) => c.id === b[0]);
       return (ca?.grade_order || 0) - (cb?.grade_order || 0) || (ca?.section || '').localeCompare(cb?.section || '');
     })
-    .map(([cid, v]) => [classLabel(ctx.data.classes.find((c) => c.id === cid)), [...v.subjects].join('Ø '), String(v.count)]);
+    .map(([cid, v]) => [classLabel(ctx.data.classes.find((c) => c.id === cid)), [...v.subjects].join('، '), String(v.count)]);
   const assigned = t.classes.map((id) => ctx.data.classes.find((c) => c.id === id)).filter(Boolean) as ClassRow[];
   return {
-    title: 'Ø§ÙØ¬Ø¯ÙÙ Ø§ÙØ£Ø³Ø¨ÙØ¹Ù ÙÙÙØ¯Ø±Ø³',
-    signers: ['ØªÙÙÙØ¹ Ø§ÙÙØ¯Ø±Ø³', 'ÙØ¯ÙØ± Ø§ÙÙØ¯Ø±Ø³Ø©'],
+    title: 'الجدول الأسبوعي للمدرس',
+    signers: ['توقيع المدرس', 'مدير المدرسة'],
     body: `
       ${chips([
-        ['Ø§ÙÙØ¯Ø±Ø³', t.name],
-        ['Ø§ÙÙØ§Ø¯Ø©', ctx.subjectLabel(t.subject)],
-        ['Ø§ÙÙØµØ§Ø¨ Ø§ÙØ£Ø³Ø¨ÙØ¹Ù', `${entries.length} Ø­ØµØ©`],
-        ['Ø§ÙØ´Ø¹Ø¨', `${byClass.size || assigned.length}`],
+        ['المدرس', t.name],
+        ['المادة', ctx.subjectLabel(t.subject)],
+        ['النصاب الأسبوعي', `${entries.length} حصة`],
+        ['الشعب', `${byClass.size || assigned.length}`],
       ])}
       ${weeklyTable(ctx, (d, p) => entries.filter((e) => e.day === d && e.period === p), 'teacher')}
-      <div class="sec-t">Ø§ÙØµÙÙÙ ÙØ§ÙØ´Ø¹Ø¨ Ø§ÙØªÙ ÙØ¯Ø±ÙØ³ÙØ§</div>
+      <div class="sec-t">الصفوف والشعب التي يدرّسها</div>
       ${
-        summaryTable(['Ø§ÙØµÙ ÙØ§ÙØ´Ø¹Ø¨Ø©', 'Ø§ÙÙØ§Ø¯Ø©', 'Ø¹Ø¯Ø¯ Ø§ÙØ­ØµØµ'], rows) ||
+        summaryTable(['الصف والشعبة', 'المادة', 'عدد الحصص'], rows) ||
         (assigned.length
-          ? `<p class="none">ÙÙØ³ÙØ¯ Ø¥ÙÙ: ${esc(assigned.map(classLabel).join('Ø '))} â ÙØ§ ØªÙØ¬Ø¯ Ø­ØµØµ ÙØ¬Ø¯ÙÙØ© Ø¨Ø¹Ø¯.</p>`
-          : '<p class="none">ÙØ§ ØªÙØ¬Ø¯ Ø­ØµØµ ÙØ¬Ø¯ÙÙØ© ÙÙØ°Ø§ Ø§ÙÙØ¯Ø±Ø³.</p>')
+          ? `<p class="none">مُسند إلى: ${esc(assigned.map(classLabel).join('، '))} — لا توجد حصص مجدولة بعد.</p>`
+          : '<p class="none">لا توجد حصص مجدولة لهذا المدرس.</p>')
       }`,
   };
 }
@@ -334,7 +334,7 @@ export function buildDocument(specs: SheetSpec[], ctx: PrintCtx, docTitle: strin
     sheets.push(`<section class="sheet ${specs[i]?.kind === 'all-weekly' ? 'all-sheet' : ''}">${header(ctx, b.title, now)}${b.body}${footer(ctx, b.signers, i + 1, built.length, now)}</section>`);
   });
   if (!sheets.length) {
-    sheets.push(`<section class="sheet">${header(ctx, docTitle, now)}<p class="none" style="margin-top:20mm;text-align:center">ÙØ§ ØªÙØ¬Ø¯ Ø¨ÙØ§ÙØ§Øª ÙÙØªØµØ¯ÙØ±.</p></section>`);
+    sheets.push(`<section class="sheet">${header(ctx, docTitle, now)}<p class="none" style="margin-top:20mm;text-align:center">لا توجد بيانات للتصدير.</p></section>`);
   }
   return `<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><title>${esc(docTitle)}</title>
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
