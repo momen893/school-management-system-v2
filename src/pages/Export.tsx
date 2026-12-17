@@ -14,7 +14,7 @@ const KINDS: { id: Kind; title: string; desc: string; icon: typeof User }[] = [
   { id: 'teacher', title: 'جدول مدرس', desc: 'جدول أسبوعي مستقل لمدرس واحد', icon: User },
   { id: 'all-teachers', title: 'جداول جميع المدرسين', desc: 'ملف واحد، صفحة لكل مدرس', icon: Users },
   { id: 'grade-sections', title: 'جدول الصف حسب الشعبة', desc: 'جميع شُعب صف واحد (صفحة لكل شعبة)', icon: Layers },
-  { id: 'all-classes', title: 'جداول جميع الصفوف', desc: 'كل الصفوف والشعب في ملف واحد', icon: LayoutGrid },
+  { id: 'all-classes', title: 'جداول جميع الصفوف', desc: 'جدول موحد: الصفوف بالأعمدة والأيام والحصص بالصفوف', icon: LayoutGrid },
 ];
 
 export default function Export() {
@@ -54,7 +54,7 @@ export default function Export() {
       case 'grade-sections':
         return { specs: sections.map((s) => ({ kind: 'class-weekly' as const, classId: s.id })), title: `جداول الصف ${grade} حسب الشعبة` };
       case 'all-classes':
-        return { specs: data.classes.map((s) => ({ kind: 'class-weekly' as const, classId: s.id })), title: 'جداول جميع الصفوف والشعب' };
+        return { specs: [{ kind: 'all-weekly' as const }], title: 'الجدول الأسبوعي الموحد لجميع الصفوف والشُعب' };
     }
   }, [kind, effectiveClass, day, teacherId, subjectF, grade, sections, data, classById, teacherById, subjectLabel]);
 
@@ -132,13 +132,13 @@ export default function Export() {
               </select>
             </div>
           )}
-          {kind === 'all-classes' && <p className="text-sm text-slate-400 sm:col-span-2 self-center">سيتم تصدير {data.classes.length} جدولاً (صفحة لكل شعبة).</p>}
+          {kind === 'all-classes' && <p className="text-sm text-slate-400 sm:col-span-2 self-center">سيتم تصدير جدول أسبوعي موحد لجميع الصفوف والشُعب في صفحة أفقية واحدة.</p>}
         </div>
 
         <div className="flex flex-col sm:flex-row sm:items-center gap-3 justify-between p-4 rounded-xl bg-slate-900/50 border border-slate-700">
           <div>
             <p className="font-semibold">{title}</p>
-            <p className="text-sm text-slate-400">{specs.length} صفحة A4 • {ctx.schoolName}</p>
+            <p className="text-sm text-slate-400">{specs.some((s) => s.kind === 'all-weekly') ? 'صفحة A3 أفقية واحدة' : `${specs.length} صفحة A4`} • {ctx.schoolName}</p>
           </div>
           <div className="flex gap-2">
             <button type="button" disabled={!specs.length} onClick={() => setOpen(true)} className="btn-primary px-5 py-3 rounded-xl text-white font-semibold flex items-center gap-2 disabled:opacity-50">
