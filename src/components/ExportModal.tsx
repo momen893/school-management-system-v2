@@ -30,6 +30,7 @@ export default function ExportModal({
     [open, specs, data, schoolName, subjectLabel, subjectColor, title],
   );
   const pages = useMemo(() => sheetCount(html), [html]);
+  const isUnified = specs.some((s) => s.kind === 'all-weekly');
 
   useEffect(() => {
     if (!open) return;
@@ -75,7 +76,7 @@ export default function ExportModal({
       <div className="p-4 sm:p-5 space-y-4">
         <div className="flex flex-wrap items-center gap-2 justify-between">
           <div className="flex items-center gap-2 text-sm text-slate-400">
-            <span className="badge badge-info">A4 عمودي</span>
+            <span className="badge badge-info">{isUnified ? 'A3 أفقي' : 'A4 عمودي'}</span>
             <span className="badge badge-success">{pages} صفحة</span>
             <span className="hidden sm:inline">RTL • هوامش 13 مم • خط تجوّل</span>
           </div>
