@@ -343,7 +343,7 @@ export function buildDocument(specs: SheetSpec[], ctx: PrintCtx, docTitle: strin
 }
 
 export function sheetCount(html: string) {
-  return (html.match(/class="sheet"/g) || []).length;
+  return (html.match(/class="sheet(?:\s[^"]*)?"/g) || []).length;
 }
 
 function loadIframe(html: string, style: string): Promise<HTMLIFrameElement> {
