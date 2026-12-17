@@ -208,3 +208,34 @@ option, optgroup { background: #0f172a; color: #f1f5f9; }
 .checkbox-custom:checked::after {
   content: '✓'; position: absolute; color: white; font-size: 14px; top: 50%; left: 50%; transform: translate(-50%, -50%);
 }
+
+
+/* Unified weekly timetable: days and periods on the side, all classes across the top. */
+.unified-schedule-wrap { width: 100%; }
+.unified-schedule-container { max-height: 72vh; overflow: auto; }
+.unified-schedule-table { width: max-content; min-width: 100%; table-layout: fixed; border-collapse: separate !important; border-spacing: 0; }
+.unified-schedule-table th, .unified-schedule-table td { min-width: 132px; padding: 6px; border-bottom: 1px solid rgba(71,85,105,.5); border-left: 1px solid rgba(71,85,105,.35); text-align: center; }
+.unified-schedule-table thead th { position: sticky; top: 0; z-index: 4; background: var(--bg-card); color: var(--accent-light); white-space: nowrap; }
+.unified-schedule-table .unified-day-head, .unified-schedule-table .unified-day-cell { min-width: 86px; width: 86px; }
+.unified-schedule-table .unified-period-head, .unified-schedule-table .unified-period-cell { min-width: 104px; width: 104px; }
+.unified-schedule-table .unified-day-cell { position: sticky; right: 0; z-index: 3; background: #26364a; color: #f1f5f9; font-weight: 700; vertical-align: middle; }
+.unified-schedule-table .unified-period-cell { background: var(--bg-card); color: var(--text-primary); white-space: nowrap; }
+.unified-period-cell span, .unified-period-cell small { display: block; }
+.unified-period-cell small { color: var(--text-secondary); font-size: 10px; margin-top: 3px; }
+.unified-slot { width: 100%; min-height: 58px; border: 0; border-right: 3px solid transparent; border-radius: 7px; padding: 7px 6px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; color: var(--text-primary); transition: background .15s ease; }
+.unified-slot.empty { background: rgba(30,41,59,.7); }
+.unified-slot:not(:disabled):hover { background-color: rgba(16,185,129,.16) !important; }
+.unified-slot.readonly { cursor: default; }
+.unified-slot.filled { font-size: 12px; }
+.unified-subject { font-weight: 700; line-height: 1.3; }
+.unified-teacher { color: #cbd5e1; font-size: 11px; line-height: 1.3; }
+.unified-add-icon { color: #64748b; }
+.unified-slot.conflict { background: rgba(239,68,68,.18) !important; border-right-color: #ef4444 !important; }
+.unified-clash-label { display: inline-flex; align-items: center; gap: 3px; color: #fca5a5; font-size: 10px; }
+@media (max-width: 640px) {
+  .unified-schedule-container { max-height: 68vh; }
+  .unified-schedule-table th, .unified-schedule-table td { min-width: 116px; padding: 4px; }
+  .unified-schedule-table .unified-day-head, .unified-schedule-table .unified-day-cell { min-width: 72px; width: 72px; }
+  .unified-schedule-table .unified-period-head, .unified-schedule-table .unified-period-cell { min-width: 88px; width: 88px; }
+  .unified-slot { min-height: 54px; padding: 5px 3px; }
+}

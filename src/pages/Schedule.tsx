@@ -8,6 +8,7 @@ import { DAYS, GRADES, PERIODS, sectionLabel } from '../lib/constants';
 import { classFullLabel } from '../lib/conflicts';
 import { buildDocument, printHtml, type SheetSpec } from '../lib/print';
 import ScheduleGrid from '../components/ScheduleGrid';
+import AllClassesSchedule from '../components/AllClassesSchedule';
 import SessionModal, { type SessionInit } from '../components/SessionModal';
 import BulkEditor from '../components/BulkEditor';
 import ExportModal from '../components/ExportModal';
@@ -18,7 +19,7 @@ export default function Schedule() {
   const editable = can('manage_schedule');
   const toast = useToast();
   const [params, setParams] = useSearchParams();
-  const [view, setView] = useState<'class' | 'teacher'>(params.get('teacher') ? 'teacher' : 'class');
+  const [view, setView] = useState<'all' | 'class' | 'teacher'>(params.get('teacher') ? 'teacher' : 'all');
   const initClass = classById.get(params.get('class') || '') || data.classes[0];
   const [grade, setGrade] = useState(initClass?.grade || GRADES[0]);
   const [section, setSection] = useState(initClass?.section || 'A');
@@ -38,7 +39,7 @@ export default function Schedule() {
   }, [grade]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
-    const next: Record<string, string> = view === 'class' ? (cls ? { class: cls.id } : {}) : teacherId ? { teacher: teacherId } : {};
+    const next: Record<string, string> = view === 'class' ? (cls ? { class: cls.id } : {}) : view === 'teacher' && teacherId ? { teacher: teacherId } : {};
     setParams(next, { replace: true });
   }, [view, cls?.id, teacherId]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -47,15 +48,18 @@ export default function Schedule() {
   const conflictIds = useMemo(() => new Set(conflicts.flatMap((c) => [c.first_entry_id, c.second_entry_id]).filter(Boolean) as number[]), [conflicts]);
 
   const specs: SheetSpec[] = useMemo(() => {
+    if (view === 'all') return data.classes.map((c): SheetSpec => ({ kind: 'class-weekly', classId: c.id }));
     if (view === 'teacher') return teacherId ? [{ kind: 'teacher-weekly', teacherId }] : [];
     if (!cls) return [];
     return display === 'daily' ? [{ kind: 'class-daily', classId: cls.id, day }] : [{ kind: 'class-weekly', classId: cls.id }];
-  }, [view, teacherId, cls, display, day]);
+  }, [view, teacherId, cls, display, day, data.classes]);
 
   const exportTitle =
     view === 'teacher'
       ? `جدول ${teacherById.get(teacherId)?.name || 'المدرس'}`
-      : cls
+      : view === 'all'
+        ? 'الجدول المدرسي الشامل'
+        : cls
         ? `${display === 'daily' ? `الجدول اليومي (${day})` : 'الجدول الأسبوعي'} – ${classFullLabel(cls)}`
         : 'جدول';
 
@@ -81,6 +85,11 @@ export default function Schedule() {
 
   const quickPrint = () => printHtml(buildDocument(specs, { data, schoolName: ctx.schoolName, subjectLabel, subjectColor }, exportTitle));
 
+  const openAllCell = (classId: string, d: string, p: number, list: { id: number; class_id: string; teacher_id: string; subject: string | null }[]) => {
+    if (list[0]) setSession({ id: list[0].id, class_id: list[0].class_id, day: d, period: p, teacher_id: list[0].teacher_id, subject: list[0].subject });
+    else setSession({ class_id: classId, day: d, period: p });
+  };
+
   const dailyRows = cls ? data.entries.filter((e) => e.class_id === cls.id && e.day === day) : [];
 
   return (
@@ -101,6 +110,7 @@ export default function Schedule() {
           <div>
             <label className="block text-sm font-medium text-slate-300 mb-2" htmlFor="v">عرض جدول</label>
             <select id="v" className="form-input form-select" value={view} onChange={(e) => setView(e.target.value as 'class' | 'teacher')}>
+              <option value="all">كل الصفوف والشُعب</option>
               <option value="class">حسب الصف والشعبة</option>
               <option value="teacher">حسب المدرس</option>
             </select>
@@ -135,7 +145,7 @@ export default function Schedule() {
                 </div>
               )}
             </>
-          ) : (
+          ) : view === 'teacher' ? (
             <div className="col-span-1 md:col-span-2">
               <label className="block text-sm font-medium text-slate-300 mb-2" htmlFor="t">المدرس</label>
               <select id="t" className="form-input form-select" value={teacherId} onChange={(e) => setTeacherId(e.target.value)}>
@@ -143,11 +153,14 @@ export default function Schedule() {
                 {data.teachers.map((t) => <option key={t.id} value={t.id}>{t.name} - {subjectLabel(t.subject)}</option>)}
               </select>
             </div>
+          ) : (
+            <div className="col-span-2 md:col-span-3 xl:col-span-5 text-sm text-slate-400">يعرض هذا الوضع الجدول الأسبوعي الكامل لجميع الصفوف والشُعب. اضغط على أي خانة لإضافة حصة أو تعديلها.</div>
           )}
         </div>
       </div>
 
       <div className="card card-static rounded-2xl p-4 lg:p-6">
+        {view === 'all' && <AllClassesSchedule conflictIds={conflictIds} onCellClick={editable ? openAllCell : undefined} />}
         {view === 'class' && !cls && <p className="text-center text-slate-400 py-10">لا توجد صفوف. <Link to="/classes" className="text-emerald-400 underline">أضف صفاً</Link></p>}
         {view === 'class' && cls && (
           <>
