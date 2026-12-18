@@ -20,7 +20,7 @@ export default async function handler(req, res) {
     ]);
     for (const r of [school, classes, teachers, subjects, entries, settings, activities]) if (r.error) throw r.error;
     const settingsObj = {};
-    for (const s of settings.data) if (!s.key.startsWith('admin_code')) settingsObj[s.key] = s.value;
+    for (const s of settings.data) if (!s.key.startsWith('admin_code') && !s.key.startsWith('attendance:')) settingsObj[s.key] = s.value;
     const adminCodeDefault = !settings.data.some((s) => s.key === 'admin_code_hash');
     let teacherRows = teachers.data.map((t) => ({ ...t, classes: Array.isArray(t.classes) ? t.classes : [] }));
     let entryRows = entries.data;

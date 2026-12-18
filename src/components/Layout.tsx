@@ -16,6 +16,7 @@ import {
   Layers,
   BookOpen,
   KeyRound,
+  ClipboardList,
 } from 'lucide-react';
 import type { Perm } from '../lib/types';
 import { ROLE_LABELS } from '../lib/constants';
@@ -37,6 +38,7 @@ const NAV: NavItem[] = [
   { to: '/classes', label: 'إدارة الصفوف', icon: Layers, color: 'text-purple-400', show: (_c, _p, r) => !r },
   { to: '/subjects', label: 'إدارة المواد', icon: BookOpen, color: 'text-lime-400', show: (_c, _p, r) => !r },
   { to: '/schedule', label: 'الجدول الدراسي', icon: CalendarDays, color: 'text-amber-400', show: (_c, _p, r) => !r },
+  { to: '/attendance', label: 'سجل الغيابات', icon: ClipboardList, color: 'text-orange-400', show: () => true },
   { to: '/conflicts', label: 'تعارضات المدرسين', icon: AlertTriangle, color: 'text-red-400', badge: true, show: (c) => c('manage_schedule') || c('view_all') },
   { to: '/export', label: 'تصدير وطباعة PDF', icon: FileDown, color: 'text-cyan-400', show: (c) => c('export') },
   { to: '/accounts', label: 'الحسابات والصلاحيات', icon: KeyRound, color: 'text-pink-400', show: (_c, p) => p },
