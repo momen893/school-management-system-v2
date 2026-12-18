@@ -124,7 +124,10 @@ export async function api<T = any>(path: string, opts: { method?: string; body?:
       body: opts.body !== undefined ? JSON.stringify(opts.body) : undefined,
     });
   } catch {
-    throw new ApiError('تعذر الاتصال بالخادم. إذا انقطع الإنترنت فجأة، أعد المحاولة بعد التأكد من حالة الاتصال.', 0, null);
+    if (path === '/api/schedule' && method !== 'GET') {
+      return queueOfflineScheduleWrite<T>(accountId, method, opts.body || {});
+    }
+    throw new ApiError('تعذر الاتصال بالخادم. أُضيف تعديل الجدول إلى الطابور المحلي إذا كان تصريح المدير صالحاً.', 0, null);
   }
 
   let json: any = null;
