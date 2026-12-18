@@ -13,6 +13,13 @@ export default function AllClassesSchedule({
 }) {
   const { data, teacherById, subjectLabel, subjectColor } = useData();
   const classes = [...data.classes].sort((a, b) => a.grade_order - b.grade_order || a.section.localeCompare(b.section));
+  const gradeGroups = classes.reduce<{ grade: string; classes: typeof classes }[]>((groups, cls) => {
+    const current = groups[groups.length - 1];
+    if (current?.grade === cls.grade) current.classes.push(cls);
+    else groups.push({ grade: cls.grade, classes: [cls] });
+    return groups;
+  }, []);
+  const sectionName = (section: string) => section === 'A' ? 'ألف' : section === 'B' ? 'باء' : section;
 
   if (!classes.length) return <p className="py-10 text-center text-slate-400">ماكو صفوف مضافة حالياً. أضف الصفوف والشُعب أولاً من إدارة الصفوف.</p>;
 
@@ -24,7 +31,14 @@ export default function AllClassesSchedule({
       </div>
       <div className="table-container unified-schedule-container">
         <table className="unified-schedule-table">
-          <thead><tr><th className="unified-day-head">اليوم</th><th className="unified-period-head">الحصة</th>{classes.map((c) => <th key={c.id}>{classFullLabel(c)}</th>)}</tr></thead>
+          <thead>
+            <tr>
+              <th className="unified-day-head" rowSpan={2}>اليوم</th>
+              <th className="unified-period-head" rowSpan={2}>الحصة</th>
+              {gradeGroups.map((group) => <th key={group.grade} className="unified-grade-head" colSpan={group.classes.length}>الصف {group.grade}</th>)}
+            </tr>
+            <tr>{classes.map((c) => <th key={c.id} className="unified-section-head">شعبة {sectionName(c.section)}</th>)}</tr>
+          </thead>
           <tbody>
             {DAYS.map((day) => PERIODS.map((period, periodIndex) => (
               <tr key={`${day}-${period.num}`}>

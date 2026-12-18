@@ -239,3 +239,17 @@ option, optgroup { background: #0f172a; color: #f1f5f9; }
   .unified-schedule-table .unified-period-head, .unified-schedule-table .unified-period-cell { min-width: 88px; width: 88px; }
   .unified-slot { min-height: 54px; padding: 5px 3px; }
 }
+
+/* Clear two-level grade/section headers and keep the day/period labels visible while scrolling. */
+.unified-schedule-table thead tr:first-child th { top: 0; }
+.unified-schedule-table thead tr:nth-child(2) th { top: 38px; z-index: 7; }
+.unified-schedule-table .unified-day-head { position: sticky; right: 0; z-index: 10; background: #26364a; color: #f8fafc; }
+.unified-schedule-table .unified-period-head { position: sticky; right: 86px; z-index: 10; background: #334155; color: #f8fafc; }
+.unified-schedule-table .unified-grade-head { background: #0f766e; color: #fff; font-weight: 800; border-bottom: 2px solid #5eead4; }
+.unified-schedule-table .unified-section-head { background: #334155; color: #e2e8f0; font-size: 12px; font-weight: 700; }
+.unified-schedule-table .unified-period-cell { position: sticky; right: 86px; z-index: 5; background: #334155; color: #f8fafc; }
+.unified-schedule-table .unified-day-cell { z-index: 6; }
+@media (max-width: 640px) {
+  .unified-schedule-table thead tr:nth-child(2) th { top: 34px; }
+  .unified-schedule-table .unified-period-head, .unified-schedule-table .unified-period-cell { right: 72px; }
+}
