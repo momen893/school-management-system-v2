@@ -15,7 +15,7 @@ const fresh = (type: 'teacher' | 'student' = 'teacher'): Draft => ({ type, perso
 const dateLabel = (value: string) => { const [y,m,d] = value.split('-'); return `${d}/${m}/${y}`; };
 
 export default function Attendance() {
-  const { isPrincipal, data } = useData();
+  const { isPrincipal } = useData();
   const toast = useToast();
   const [records, setRecords] = useState<AttendanceRecord[]>([]);
   const [loading, setLoading] = useState(true);
