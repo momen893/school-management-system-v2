@@ -47,13 +47,14 @@ function openDatabase(): Promise<IDBDatabase> {
 }
 
 export async function saveSnapshot(accountId: string, data: AppData): Promise<void> {
-  if (!accountId || !data?.me?.school?.id) return;
+  const schoolId = data.me?.school?.id;
+  if (!accountId || !schoolId) return;
   const db = await openDatabase();
   await new Promise<void>((resolve, reject) => {
     const tx = db.transaction(SNAPSHOTS, 'readwrite');
     tx.objectStore(SNAPSHOTS).put({
       accountId,
-      schoolId: data.me.school.id,
+      schoolId,
       savedAt: new Date().toISOString(),
       data,
     } satisfies CachedSnapshot);
@@ -118,12 +119,12 @@ export async function clearOfflineAccount(accountId: string): Promise<void> {
   await new Promise<void>((resolve, reject) => {
     const tx = db.transaction([SNAPSHOTS, OPERATIONS], 'readwrite');
     tx.objectStore(SNAPSHOTS).delete(accountId);
-    const index = tx.objectStore(OPERATIONS).index('byAccount');
-    const request = index.openKeyCursor(IDBKeyRange.only(accountId));
+    const store = tx.objectStore(OPERATIONS);
+    const request = store.index('byAccount').openKeyCursor(IDBKeyRange.only(accountId));
     request.onsuccess = () => {
       const cursor = request.result;
       if (cursor) {
-        tx.objectStore(OPERATIONS).delete(cursor.primaryKey);
+        store.delete(cursor.primaryKey);
         cursor.continue();
       }
     };
