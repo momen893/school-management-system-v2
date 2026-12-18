@@ -31,10 +31,10 @@ export default async function handler(req, res) {
     const sid = ctx.school_id;
 
     if (req.method === 'GET') {
-      const { data, error } = await supabase.from(T.settings).select('id,key,value,created_at,updated_at').eq('school_id', sid).like('key', 'attendance:%').order('created_at', { ascending: false });
+      const { data, error } = await supabase.from(T.settings).select('id,key,value').eq('school_id', sid).like('key', 'attendance:%');
       if (error) throw error;
       // Restricted teacher accounts cannot browse the school's full absence register.
-      const records = ctx.restrictedTeacher ? [] : (data || []).map((row) => ({ ...row.value, id: row.id, created_at: row.created_at, updated_at: row.updated_at }));
+      const records = ctx.restrictedTeacher ? [] : (data || []).map((row) => ({ ...row.value, id: row.id }));
       return res.status(200).json(records);
     }
 
@@ -45,10 +45,10 @@ export default async function handler(req, res) {
       if (!validate(record, res)) return;
       const id = `attendance_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
       const key = `attendance:${id}`;
-      const { data, error } = await supabase.from(T.settings).insert({ id: `${sid}:${key}`, school_id: sid, key, value: record }).select('id,created_at,updated_at').single();
+      const { data, error } = await supabase.from(T.settings).insert({ id: `${sid}:${key}`, school_id: sid, key, value: record }).select('id').single();
       if (error) throw error;
       await logActivity(ctx, `تسجيل غياب ${record.type === 'teacher' ? 'مدرس' : 'طالب'}: ${record.person_name}`, 'attendance');
-      return res.status(201).json({ ...record, id: data.id, created_at: data.created_at, updated_at: data.updated_at });
+      return res.status(201).json({ ...record, id: data.id });
     }
 
     if (req.method === 'PUT') {
@@ -60,10 +60,10 @@ export default async function handler(req, res) {
       const rowId = id.startsWith(`${sid}:`) ? id : `${sid}:${key}`;
       const { data: existing } = await supabase.from(T.settings).select('id').eq('school_id', sid).eq('id', rowId).like('key', 'attendance:%').maybeSingle();
       if (!existing) return res.status(404).json({ error: 'سجل الغياب غير موجود' });
-      const { data, error } = await supabase.from(T.settings).update({ value: record }).eq('school_id', sid).eq('id', rowId).select('id,created_at,updated_at').single();
+      const { data, error } = await supabase.from(T.settings).update({ value: record }).eq('school_id', sid).eq('id', rowId).select('id').single();
       if (error) throw error;
       await logActivity(ctx, `تعديل سجل غياب: ${record.person_name}`, 'attendance');
-      return res.status(200).json({ ...record, id: data.id, created_at: data.created_at, updated_at: data.updated_at });
+      return res.status(200).json({ ...record, id: data.id });
     }
 
     if (req.method === 'DELETE') {
