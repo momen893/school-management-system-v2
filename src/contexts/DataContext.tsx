@@ -79,12 +79,14 @@ export function DataProvider({ children }: { children: ReactNode }) {
     };
     const onOfflineUpdate = () => { void refreshLocal(); };
     const onOnline = async () => {
+      let safeToReload = false;
       try {
-        await syncQueuedOperations();
+        const result = await syncQueuedOperations();
+        safeToReload = result.pending === 0 && result.failed === 0 && !result.blocked;
       } catch (syncError) {
         console.warn('Offline schedule sync failed:', syncError);
       }
-      if (active) await reload();
+      if (active && safeToReload) await reload();
     };
     window.addEventListener('offline-data-updated', onOfflineUpdate);
     window.addEventListener('online', onOnline);
