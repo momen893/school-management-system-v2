@@ -142,15 +142,16 @@ async function processOperation(ctx, req, adminToken, operation) {
     return responseResult(id, 409, conflictBody, false);
   }
 
+  const compareText = (a, b) => a < b ? -1 : a > b ? 1 : 0;
   const normalize = (rows) => (rows || []).map((entry) => ({
     day: String(entry.day),
     period: Number(entry.period),
     teacher_id: String(entry.teacher_id),
     subject: entry.subject || null,
-  })).sort((a, b) => a.day.localeCompare(b.day)
+  })).sort((a, b) => compareText(a.day, b.day)
     || a.period - b.period
-    || a.teacher_id.localeCompare(b.teacher_id)
-    || String(a.subject || '').localeCompare(String(b.subject || '')));
+    || compareText(a.teacher_id, b.teacher_id)
+    || compareText(String(a.subject || ''), String(b.subject || '')));
 
   const { data: currentRows, error: currentError } = await supabase
     .from('sm_entries')

@@ -57,9 +57,10 @@ async function queueOfflineScheduleWrite<T>(accountId: string, method: string, b
   if (!classIds.length) throw new ApiError('تعذر تحديد الصف المرتبط بهذا التعديل.', 400, null);
 
   const previous = await listQueuedOperations(accountId);
+  const compareText = (a: string, b: string) => a < b ? -1 : a > b ? 1 : 0;
   const normalize = (rows: any[]) => rows.map((entry: any) => ({
     day: String(entry.day), period: Number(entry.period), teacher_id: String(entry.teacher_id), subject: entry.subject || null,
-  })).sort((a: any, b: any) => a.day.localeCompare(b.day) || a.period - b.period || a.teacher_id.localeCompare(b.teacher_id) || String(a.subject || '').localeCompare(String(b.subject || '')));
+  })).sort((a: any, b: any) => compareText(a.day, b.day) || a.period - b.period || compareText(a.teacher_id, b.teacher_id) || compareText(String(a.subject || ''), String(b.subject || '')));
   const baseEntries = new Map<string, any[]>();
   for (const classId of classIds) {
     const prior = previous.find((item) => item.schoolId === cached.schoolId && item.body?.class_id === classId);
