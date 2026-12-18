@@ -10,12 +10,17 @@ function privateKey() {
     key = crypto.createPrivateKey(configured);
   } else {
     const decoded = Buffer.from(configured, 'base64');
-    try {
-      key = crypto.createPrivateKey({ key: decoded, format: 'der', type: 'pkcs8' });
-    } catch {
-      const seed = decoded.length === 64 ? decoded.subarray(0, 32) : decoded;
-      if (seed.length !== 32) throw new Error('Offline signing key format is invalid');
-      key = crypto.createPrivateKey({ key: Buffer.concat([ED25519_PKCS8_PREFIX, seed]), format: 'der', type: 'pkcs8' });
+    const decodedText = decoded.toString('utf8').trim();
+    if (decodedText.includes('-----BEGIN')) {
+      key = crypto.createPrivateKey(decodedText);
+    } else {
+      try {
+        key = crypto.createPrivateKey({ key: decoded, format: 'der', type: 'pkcs8' });
+      } catch {
+        const seed = decoded.length === 64 ? decoded.subarray(0, 32) : decoded;
+        if (seed.length !== 32) throw new Error('Offline signing key format is invalid');
+        key = crypto.createPrivateKey({ key: Buffer.concat([ED25519_PKCS8_PREFIX, seed]), format: 'der', type: 'pkcs8' });
+      }
     }
   }
   if (key.asymmetricKeyType !== 'ed25519') throw new Error('Offline signing key must be Ed25519');
