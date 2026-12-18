@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
-import { api } from '../lib/api';
+import { api, syncQueuedOperations } from '../lib/api';
 import type { AppData, ClassRow, Conflict, Me, Perm, Subject, Teacher } from '../lib/types';
 import { findAllConflicts } from '../lib/conflicts';
 import { useAuth } from './AuthContext';
@@ -65,6 +65,36 @@ export function DataProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     void reload();
   }, [reload]);
+
+  useEffect(() => {
+    if (!accountId) return;
+    let active = true;
+    const refreshLocal = async () => {
+      try {
+        const cached = await loadSnapshot(accountId);
+        if (active && cached?.data?.me?.id === accountId) setData(cached.data);
+      } catch (cacheError) {
+        console.warn('Offline snapshot refresh failed:', cacheError);
+      }
+    };
+    const onOfflineUpdate = () => { void refreshLocal(); };
+    const onOnline = async () => {
+      try {
+        await syncQueuedOperations();
+      } catch (syncError) {
+        console.warn('Offline schedule sync failed:', syncError);
+      }
+      if (active) await reload();
+    };
+    window.addEventListener('offline-data-updated', onOfflineUpdate);
+    window.addEventListener('online', onOnline);
+    if (navigator.onLine) void onOnline();
+    return () => {
+      active = false;
+      window.removeEventListener('offline-data-updated', onOfflineUpdate);
+      window.removeEventListener('online', onOnline);
+    };
+  }, [accountId, reload]);
 
   const value = useMemo<DataCtx>(() => {
     const classById = new Map(data.classes.map((c) => [c.id, c]));

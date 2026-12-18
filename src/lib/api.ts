@@ -1,4 +1,17 @@
 import supabase from './supabase';
+import {
+  applyScheduleChange,
+  enqueueOperation,
+  getOfflineDeviceId,
+  listQueuedOperations,
+  loadOfflinePermit,
+  loadSnapshot,
+  markQueuedOperation,
+  removeQueuedOperation,
+  saveOfflinePermit,
+  saveSnapshot,
+  verifyOfflinePermit,
+} from './offlineStore';
 
 export class ApiError extends Error {
   status: number;
@@ -10,15 +23,12 @@ export class ApiError extends Error {
   }
 }
 
-// ---- Principal admin-code session (token issued by the server after verifying the admin code)
 const ADMIN_KEY = 'sms_admin_token';
 export function getAdminSession(): { token: string; expires_at: string } | null {
   try {
     const s = JSON.parse(sessionStorage.getItem(ADMIN_KEY) || 'null');
     if (s && new Date(s.expires_at).getTime() > Date.now()) return s;
-  } catch {
-    /* ignore */
-  }
+  } catch { /* ignore */ }
   return null;
 }
 export function setAdminSession(s: { token: string; expires_at: string } | null) {
@@ -31,34 +41,180 @@ export function setAdminCodePrompter(fn: (() => Promise<boolean>) | null) {
   prompter = fn;
 }
 
+async function queueOfflineScheduleWrite<T>(accountId: string, method: string, body: any): Promise<T> {
+  const cached = await loadSnapshot(accountId);
+  if (!cached || cached.data?.me?.id !== accountId) {
+    throw new ApiError('لا توجد نسخة حديثة من بيانات المدرسة على هذا الجهاز. افتح البرنامج بالإنترنت أولاً.', 0, null);
+  }
+  if (cached.data.me?.role !== 'principal') {
+    throw new ApiError('التعديل دون إنترنت متاح لمدير المدرسة فقط.', 403, null);
+  }
+  const permit = await loadOfflinePermit(accountId);
+  if (!permit || !(await verifyOfflinePermit(permit, accountId, cached.schoolId))) {
+    throw new ApiError('حتى تعدّل دون إنترنت، لازم تدخل رمز المدير مرة واحدة والإنترنت متصل حتى يتفعّل تصريح صالح لمدة 7 أيام.', 403, null);
+  }
+  if (method === 'POST' && body?.action === 'check') {
+    return { ok: true, conflicts: [] } as T;
+  }
+
+  const existingEntry = cached.data.entries.find((entry: any) => Number(entry.id) === Number(body?.id));
+  const classId = String(body?.class_id || existingEntry?.class_id || '');
+  if (!classId) throw new ApiError('تعذر تحديد الصف المرتبط بهذا التعديل.', 400, null);
+
+  const updatedData = applyScheduleChange(cached.data, method, body, cached.schoolId);
+  const classEntries = updatedData.entries
+    .filter((entry: any) => entry.class_id === classId)
+    .map((entry: any) => ({
+      day: entry.day,
+      period: Number(entry.period),
+      teacher_id: entry.teacher_id,
+      subject: entry.subject || null,
+    }));
+
+  const operation = {
+    id: crypto.randomUUID(),
+    accountId,
+    schoolId: cached.schoolId,
+    deviceId: getOfflineDeviceId(),
+    path: '/api/schedule' as const,
+    method: 'POST' as const,
+    body: { action: 'bulk' as const, class_id: classId, entries: classEntries },
+    createdAt: new Date().toISOString(),
+    status: 'pending' as const,
+    attempts: 0,
+  };
+
+  await saveSnapshot(accountId, updatedData);
+  try {
+    await enqueueOperation(operation);
+  } catch (error) {
+    await saveSnapshot(accountId, cached.data);
+    throw error;
+  }
+
+  // Keep only the latest complete timetable for this class. Replaying a full timetable
+  // avoids sending temporary local row IDs to the server and safely coalesces edits.
+  const previous = await listQueuedOperations(accountId);
+  await Promise.all(previous
+    .filter((item) => item.id !== operation.id && item.schoolId === cached.schoolId && item.body?.class_id === classId)
+    .map((item) => removeQueuedOperation(item.id)));
+
+  window.dispatchEvent(new Event('offline-data-updated'));
+  return { ok: true, offline: true, queued: true, count: classEntries.length } as T;
+}
+
 export async function api<T = any>(path: string, opts: { method?: string; body?: unknown } = {}, retried = false): Promise<T> {
   const { data } = await supabase.auth.getSession();
   const token = data.session?.access_token;
+  const accountId = data.session?.user?.id || '';
+  const method = (opts.method || 'GET').toUpperCase();
+
+  if (path === '/api/schedule' && method !== 'GET' && !navigator.onLine) {
+    return queueOfflineScheduleWrite<T>(accountId, method, opts.body || {});
+  }
+
   const admin = getAdminSession();
   let res: Response;
   try {
     res = await fetch(path, {
-      method: opts.method || 'GET',
+      method,
       headers: {
         'Content-Type': 'application/json',
-        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        ...(token ? { Authorization: 'Bearer ' + token } : {}),
         ...(admin ? { 'X-Admin-Token': admin.token } : {}),
       },
       body: opts.body !== undefined ? JSON.stringify(opts.body) : undefined,
     });
   } catch {
-    throw new ApiError('تعذر الاتصال بالخادم. تحقق من اتصال الإنترنت.', 0, null);
+    throw new ApiError('تعذر الاتصال بالخادم. إذا انقطع الإنترنت فجأة، أعد المحاولة بعد التأكد من حالة الاتصال.', 0, null);
   }
+
   let json: any = null;
-  try {
-    json = await res.json();
-  } catch {
-    json = null;
-  }
+  try { json = await res.json(); } catch { json = null; }
+
   if (res.status === 403 && json?.code === 'ADMIN_CODE_REQUIRED') {
     setAdminSession(null);
     if (!retried && prompter && (await prompter())) return api<T>(path, opts, true);
   }
-  if (!res.ok) throw new ApiError(json?.error || `حدث خطأ (${res.status})`, res.status, json);
+  if (!res.ok) throw new ApiError(json?.error || ('حدث خطأ (' + res.status + ')'), res.status, json);
+
+  if (path === '/api/offline-permit' && json?.token && accountId) {
+    try { await saveOfflinePermit(accountId, json); }
+    catch (error) { console.warn('Offline permit could not be saved locally:', error); }
+  }
+
+  // After a successful online admin-code check, mint and store the signed seven-day permit.
+  if (path === '/api/auth' && (opts.body as any)?.action === 'verify_code' && json?.token && json?.expires_at) {
+    setAdminSession({ token: json.token, expires_at: json.expires_at });
+    try { await api('/api/offline-permit', { method: 'POST', body: {} }, true); }
+    catch (error) { console.warn('Offline permit could not be issued:', error); }
+  }
   return json as T;
+}
+
+let syncInFlight = false;
+export async function syncQueuedOperations(): Promise<{ synced: number; failed: number; pending: number; blocked: boolean }> {
+  if (!navigator.onLine || syncInFlight) return { synced: 0, failed: 0, pending: 0, blocked: false };
+  const { data } = await supabase.auth.getSession();
+  const session = data.session;
+  const accountId = session?.user?.id || '';
+  const accessToken = session?.access_token || '';
+  if (!accountId || !accessToken) return { synced: 0, failed: 0, pending: 0, blocked: true };
+
+  const permit = await loadOfflinePermit(accountId);
+  if (!permit || !(await verifyOfflinePermit(permit, accountId, permit.schoolId))) {
+    const queued = await listQueuedOperations(accountId);
+    return { synced: 0, failed: 0, pending: queued.filter((item) => item.status === 'pending').length, blocked: queued.length > 0 };
+  }
+  const queued = (await listQueuedOperations(accountId)).filter((item) => item.status === 'pending').slice(0, 20);
+  if (!queued.length) return { synced: 0, failed: 0, pending: 0, blocked: false };
+
+  syncInFlight = true;
+  let synced = 0;
+  let failed = 0;
+  try {
+    const response = await fetch('/api/offline-sync', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: 'Bearer ' + accessToken,
+        'X-Offline-Permit': permit.token,
+      },
+      body: JSON.stringify({
+        operations: queued.map((item) => ({
+          id: item.id,
+          deviceId: item.deviceId,
+          path: item.path,
+          method: item.method,
+          body: item.body,
+          createdAt: item.createdAt,
+        })),
+      }),
+    });
+    let result: any = null;
+    try { result = await response.json(); } catch { result = null; }
+    if (!response.ok) throw new ApiError(result?.error || ('فشلت المزامنة (' + response.status + ')'), response.status, result);
+
+    for (const item of result?.results || []) {
+      if (item.ok && item.status >= 200 && item.status < 300) {
+        await removeQueuedOperation(item.id);
+        synced++;
+      } else if (item.status >= 500 || item.status === 202) {
+        await markQueuedOperation(item.id, 'pending', item.body?.error || 'ستتم إعادة المحاولة');
+      } else {
+        await markQueuedOperation(item.id, 'failed', item.body?.error || 'تعذر تطبيق التعديل بسبب تعارض أو صلاحية');
+        failed++;
+      }
+    }
+    const remaining = await listQueuedOperations(accountId);
+    window.dispatchEvent(new Event('offline-data-updated'));
+    return {
+      synced,
+      failed,
+      pending: remaining.filter((item) => item.status === 'pending').length,
+      blocked: false,
+    };
+  } finally {
+    syncInFlight = false;
+  }
 }

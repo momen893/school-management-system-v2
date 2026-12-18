@@ -17,6 +17,7 @@ export const T = {
   settings: 'sm_settings',
   activities: 'sm_activities',
   adminSessions: 'sm_admin_sessions',
+  offlineOperations: 'sm_offline_operations',
 };
 
 // Write permissions are reserved to the principal (after admin-code verification).
@@ -34,7 +35,7 @@ export const USER_DOMAIN = 'school.com';
 export function cors(req, res) {
   res.setHeader('Access-Control-Allow-Origin', '*');
   res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, DELETE, OPTIONS');
-  res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization, X-Admin-Token');
+  res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization, X-Admin-Token, X-Offline-Permit');
   if (req.method === 'OPTIONS') {
     res.status(204).end();
     return true;
