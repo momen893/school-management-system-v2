@@ -132,6 +132,60 @@ async function processOperation(ctx, req, adminToken, operation) {
     }
   }
 
+  if (!Array.isArray(body.base_entries) || body.base_entries.length > 30) {
+    const conflictBody = { error: 'نسخة الجدول الأساسية غير موجودة؛ لم نكتب فوق بيانات الخادم' };
+    await supabase.from(OPERATIONS_TABLE).update({
+      status: 'failed',
+      response: { status: 409, body: conflictBody },
+      processed_at: new Date().toISOString(),
+    }).eq('operation_id', id).eq('school_id', ctx.school_id);
+    return responseResult(id, 409, conflictBody, false);
+  }
+
+  const normalize = (rows) => (rows || []).map((entry) => ({
+    day: String(entry.day),
+    period: Number(entry.period),
+    teacher_id: String(entry.teacher_id),
+    subject: entry.subject || null,
+  })).sort((a, b) => a.day.localeCompare(b.day)
+    || a.period - b.period
+    || a.teacher_id.localeCompare(b.teacher_id)
+    || String(a.subject || '').localeCompare(String(b.subject || '')));
+
+  const { data: currentRows, error: currentError } = await supabase
+    .from('sm_entries')
+    .select('day,period,teacher_id,subject')
+    .eq('school_id', ctx.school_id)
+    .eq('class_id', classId);
+  if (currentError) throw currentError;
+
+  const currentCanonical = JSON.stringify(normalize(currentRows));
+  const desiredCanonical = JSON.stringify(normalize(body.entries));
+  const baseCanonical = JSON.stringify(normalize(body.base_entries));
+
+  if (currentCanonical === desiredCanonical) {
+    const alreadyApplied = { ok: true, already_applied: true };
+    await supabase.from(OPERATIONS_TABLE).update({
+      status: 'completed',
+      response: { status: 200, body: alreadyApplied },
+      processed_at: new Date().toISOString(),
+    }).eq('operation_id', id).eq('school_id', ctx.school_id);
+    return responseResult(id, 200, alreadyApplied);
+  }
+
+  if (currentCanonical !== baseCanonical) {
+    const conflictBody = {
+      error: 'تغيّر جدول هذا الصف على الخادم منذ آخر مزامنة. احتفظنا بتعديلاتك محلياً ولم نستبدل تعديلات الموقع؛ افتح الجدول وراجع التغييرات ثم احفظ من جديد.',
+      code: 'OFFLINE_BASE_VERSION_CONFLICT',
+    };
+    await supabase.from(OPERATIONS_TABLE).update({
+      status: 'failed',
+      response: { status: 409, body: conflictBody },
+      processed_at: new Date().toISOString(),
+    }).eq('operation_id', id).eq('school_id', ctx.school_id);
+    return responseResult(id, 409, conflictBody, false);
+  }
+
   const subReq = {
     method: 'POST',
     headers: { ...req.headers, 'x-admin-token': adminToken },
