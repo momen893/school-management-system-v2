@@ -216,8 +216,7 @@ function allClassesWeekly(ctx: PrintCtx, now: Date) {
     const entry = ctx.data.entries.find((e) => e.class_id === classId && e.day === day && e.period === period);
     if (!entry) return '<td class="all-empty">—</td>';
     const teacher = ctx.data.teachers.find((t) => t.id === entry.teacher_id);
-    const color = ctx.subjectColor(entry.subject);
-    return `<td class="all-filled" style="background:${color}24;border-right:1.2mm solid ${color}"><b>${esc(ctx.subjectLabel(entry.subject))}</b><small>${esc(teacher?.name || '—')}</small></td>`;
+    return `<td class="all-filled"><b>${esc(ctx.subjectLabel(entry.subject))}</b><small>${esc(teacher?.name || '—')}</small></td>`;
   };
   let rows = '';
   for (const day of DAYS) {
@@ -229,18 +228,11 @@ function allClassesWeekly(ctx: PrintCtx, now: Date) {
       rows += '</tr>';
     });
   }
-  const gradeGroups = classes.reduce<{ grade: string; classes: typeof classes }[]>((groups, cls) => {
-    const current = groups[groups.length - 1];
-    if (current?.grade === cls.grade) current.classes.push(cls);
-    else groups.push({ grade: cls.grade, classes: [cls] });
-    return groups;
-  }, []);
-  const gradeHead = gradeGroups.map((group) => `<th class="all-grade-head" colspan="${group.classes.length}">${esc(`الصف ${group.grade}`)}</th>`).join('');
-  const sectionHead = classes.map((c) => `<th class="all-section-head">${esc(c.section === 'A' ? 'شعبة ألف' : c.section === 'B' ? 'شعبة باء' : `شعبة ${c.section}`)}</th>`).join('');
+  const head = classes.map((c) => `<th>${esc(`الصف ${c.grade} ${(c.section === 'A' ? 'ألف' : c.section === 'B' ? 'باء' : c.section)}`)}</th>`).join('');
   return {
     title: 'الجدول الأسبوعي الموحد لجميع الصفوف والشُعب',
     signers: ['مدير المدرسة', 'مسؤول الجدول'],
-    body: `<div class="all-summary">جدول أسبوعي موحد — ${classes.length} صفاً وشعبة — ${DAYS.length} أيام — ${PERIODS.length} حصص يومياً</div><table class="all-grid"><thead><tr><th class="all-corner" rowspan="2">اليوم</th><th class="all-corner" rowspan="2">الحصة</th>${gradeHead}</tr><tr>${sectionHead}</tr></thead><tbody>${rows}</tbody></table>`
+    body: `<div class="all-summary">جدول أسبوعي موحد — ${classes.length} صفاً وشعبة — ${DAYS.length} أيام — ${PERIODS.length} حصص يومياً</div><table class="all-grid"><thead><tr><th class="all-corner">اليوم</th><th class="all-corner">الحصة</th>${head}</tr></thead><tbody>${rows}</tbody></table>`
   };
 }
 
@@ -309,9 +301,6 @@ table{width:100%;border-collapse:collapse}
 .all-grid{width:100%;table-layout:fixed;border-collapse:collapse;direction:rtl;flex:1}
 .all-grid th,.all-grid td{border:.25mm solid #94a3b8;text-align:center;vertical-align:middle;padding:.6mm .35mm;overflow:hidden}
 .all-grid thead th{background:#0f766e;color:#fff;font-size:6.2pt;height:9mm}
-.all-grid thead tr:nth-child(2) th{background:#334155;color:#fff;font-size:5.8pt;height:7mm}
-.all-grid thead th.all-grade-head{background:#0f766e;color:#fff;font-size:6.4pt;font-weight:800}
-.all-grid thead th.all-section-head{background:#334155;color:#fff}
 .all-grid .all-corner{width:12mm}
 .all-grid .all-day{background:#e2e8f0;color:#0f172a;font-size:7pt;width:12mm}
 .all-grid .all-period{background:#f1f5f9;color:#0f172a;font-size:6pt;width:13mm}
