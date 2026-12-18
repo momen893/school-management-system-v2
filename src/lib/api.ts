@@ -139,7 +139,7 @@ export async function api<T = any>(path: string, opts: { method?: string; body?:
   }
   if (!res.ok) throw new ApiError(json?.error || ('حدث خطأ (' + res.status + ')'), res.status, json);
 
-  if (path === '/api/schedule' && method !== 'GET' && (opts.body as any)?.action !== 'check' && accountId) {
+  if (path === '/api/schedule' && method === 'POST' && (opts.body as any)?.action === 'bulk' && accountId) {
     try {
       const body = opts.body as any;
       const cached = await loadSnapshot(accountId);
