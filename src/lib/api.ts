@@ -59,7 +59,7 @@ async function queueOfflineScheduleWrite<T>(accountId: string, method: string, b
   const previous = await listQueuedOperations(accountId);
   const compareText = (a: string, b: string) => a < b ? -1 : a > b ? 1 : 0;
   const normalize = (rows: any[]) => rows.map((entry: any) => ({
-    day: String(entry.day), period: Number(entry.period), teacher_id: String(entry.teacher_id), subject: entry.subject || null,
+    day: String(entry.day), period: Number(entry.period), teacher_id: String(entry.teacher_id), subject: entry.subject || cached.data.teachers.find((teacher: any) => teacher.id === entry.teacher_id)?.subject || null,
   })).sort((a: any, b: any) => compareText(a.day, b.day) || a.period - b.period || compareText(a.teacher_id, b.teacher_id) || compareText(String(a.subject || ''), String(b.subject || '')));
   const baseEntries = new Map<string, any[]>();
   for (const classId of classIds) {

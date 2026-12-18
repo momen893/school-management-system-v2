@@ -142,12 +142,18 @@ async function processOperation(ctx, req, adminToken, operation) {
     return responseResult(id, 409, conflictBody, false);
   }
 
+  const { data: teacherRows, error: teacherError } = await supabase
+    .from('sm_teachers')
+    .select('id,subject')
+    .eq('school_id', ctx.school_id);
+  if (teacherError) throw teacherError;
+  const teacherSubjects = new Map((teacherRows || []).map((teacher) => [String(teacher.id), teacher.subject || null]));
   const compareText = (a, b) => a < b ? -1 : a > b ? 1 : 0;
   const normalize = (rows) => (rows || []).map((entry) => ({
     day: String(entry.day),
     period: Number(entry.period),
     teacher_id: String(entry.teacher_id),
-    subject: entry.subject || null,
+    subject: entry.subject || teacherSubjects.get(String(entry.teacher_id)) || null,
   })).sort((a, b) => compareText(a.day, b.day)
     || a.period - b.period
     || compareText(a.teacher_id, b.teacher_id)
