@@ -138,7 +138,7 @@ export async function api<T = any>(path: string, opts: { method?: string; body?:
   }
   if (!res.ok) throw new ApiError(json?.error || ('حدث خطأ (' + res.status + ')'), res.status, json);
 
-  if (path === '/api/offline-permit' && json?.token && accountId) {
+  if (path === '/api/offline' && json?.token && accountId) {
     try { await saveOfflinePermit(accountId, json); }
     catch (error) { console.warn('Offline permit could not be saved locally:', error); }
   }
@@ -146,7 +146,7 @@ export async function api<T = any>(path: string, opts: { method?: string; body?:
   // After a successful online admin-code check, mint and store the signed seven-day permit.
   if (path === '/api/auth' && (opts.body as any)?.action === 'verify_code' && json?.token && json?.expires_at) {
     setAdminSession({ token: json.token, expires_at: json.expires_at });
-    try { await api('/api/offline-permit', { method: 'POST', body: {} }, true); }
+    try { await api('/api/offline', { method: 'POST', body: { action: 'issue_permit' } }, true); }
     catch (error) { console.warn('Offline permit could not be issued:', error); }
   }
   return json as T;
@@ -173,7 +173,7 @@ export async function syncQueuedOperations(): Promise<{ synced: number; failed: 
   let synced = 0;
   let failed = 0;
   try {
-    const response = await fetch('/api/offline-sync', {
+    const response = await fetch('/api/offline', {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
@@ -181,6 +181,7 @@ export async function syncQueuedOperations(): Promise<{ synced: number; failed: 
         'X-Offline-Permit': permit.token,
       },
       body: JSON.stringify({
+        action: 'sync',
         operations: queued.map((item) => ({
           id: item.id,
           deviceId: item.deviceId,
