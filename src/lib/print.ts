@@ -216,7 +216,8 @@ function allClassesWeekly(ctx: PrintCtx, now: Date) {
     const entry = ctx.data.entries.find((e) => e.class_id === classId && e.day === day && e.period === period);
     if (!entry) return '<td class="all-empty">—</td>';
     const teacher = ctx.data.teachers.find((t) => t.id === entry.teacher_id);
-    return `<td class="all-filled"><b>${esc(ctx.subjectLabel(entry.subject))}</b><small>${esc(teacher?.name || '—')}</small></td>`;
+    const color = ctx.subjectColor(entry.subject);
+    return `<td class="all-filled" style="background:${color}24;border-right:1.2mm solid ${color}"><b>${esc(ctx.subjectLabel(entry.subject))}</b><small>${esc(teacher?.name || '—')}</small></td>`;
   };
   let rows = '';
   for (const day of DAYS) {
