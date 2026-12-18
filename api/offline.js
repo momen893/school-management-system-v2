@@ -274,10 +274,38 @@ async function syncHandler(req, res) {
 }
 
 
+
+async function desktopUpdateHandler(req, res) {
+  if (cors(req, res)) return;
+  if (req.method !== 'POST') return res.status(405).json({ error: 'Method not allowed' });
+  try {
+    const ctx = await requireUser(req, res);
+    if (!ctx) return;
+    const { data: manifestBlob, error: manifestError } = await supabase.storage
+      .from('desktop-updates')
+      .download('latest.json');
+    if (manifestError || !manifestBlob) return res.status(404).json({ error: 'No desktop update has been published yet.' });
+    const manifest = JSON.parse(await manifestBlob.text());
+    if (!manifest || typeof manifest.version !== 'string' || !/^\\d+\\.\\d+\\.\\d+([-.][0-9A-Za-z.-]+)?$/.test(manifest.version) || typeof manifest.file !== 'string' || !/^releases\\/[A-Za-z0-9.-]+\\/SchoolManagementNative-win-x64\\.zip$/.test(manifest.file) || !/^[a-f0-9]{64}$/.test(manifest.sha256 || '') || !Number.isSafeInteger(manifest.size) || manifest.size < 1) {
+      return res.status(502).json({ error: 'The update manifest is invalid.' });
+    }
+    const { data: signed, error: signedError } = await supabase.storage
+      .from('desktop-updates')
+      .createSignedUrl(manifest.file, 300);
+    if (signedError || !signed?.signedUrl) return res.status(502).json({ error: 'Could not create a secure update download link.' });
+    res.setHeader('Cache-Control', 'no-store, private');
+    return res.status(200).json({ version: manifest.version, sha256: manifest.sha256, size: manifest.size, platform: 'windows-x64', download_url: signed.signedUrl });
+  } catch (error) {
+    console.error('desktop update check failed:', error?.message || 'unknown error');
+    return res.status(500).json({ error: 'Could not check for desktop updates.' });
+  }
+}
+
 export default async function handler(req, res) {
   if (cors(req, res)) return;
   if (req.method !== 'POST') return res.status(405).json({ error: 'Method not allowed' });
   const action = req.body?.action;
+  if (action === 'desktop_update') return desktopUpdateHandler(req, res);
   if (action === 'issue_permit') return issuePermit(req, res);
   if (action === 'sync') return syncHandler(req, res);
   return res.status(400).json({ error: 'Offline action not supported' });
