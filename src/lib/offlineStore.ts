@@ -178,6 +178,12 @@ function decodeBase64(value: string): Uint8Array {
   return bytes;
 }
 
+function toArrayBuffer(bytes: Uint8Array): ArrayBuffer {
+  const copy = new Uint8Array(bytes.byteLength);
+  copy.set(bytes);
+  return copy.buffer;
+}
+
 export async function verifyOfflinePermit(permit: OfflinePermit, accountId: string, schoolId: string): Promise<boolean> {
   try {
     if (!permit?.token || !permit.publicKey || permit.accountId !== accountId || permit.schoolId !== schoolId) return false;
@@ -187,8 +193,10 @@ export async function verifyOfflinePermit(permit: OfflinePermit, accountId: stri
     const payload = JSON.parse(new TextDecoder().decode(decodeBase64(payloadPart)));
     if (payload.account_id !== accountId || payload.school_id !== schoolId || payload.role !== 'principal') return false;
     if (payload.exp <= Date.now() || payload.iat > Date.now() + 60000) return false;
-    const key = await crypto.subtle.importKey('spki', decodeBase64(permit.publicKey), { name: 'Ed25519' } as Algorithm, false, ['verify']);
-    return await crypto.subtle.verify({ name: 'Ed25519' } as Algorithm, key, decodeBase64(signaturePart), new TextEncoder().encode(payloadPart));
+    const key = await crypto.subtle.importKey('spki', toArrayBuffer(decodeBase64(permit.publicKey)), { name: 'Ed25519' } as Algorithm, false, ['verify']);
+    const signature = toArrayBuffer(decodeBase64(signaturePart));
+    const message = toArrayBuffer(new TextEncoder().encode(payloadPart));
+    return await crypto.subtle.verify({ name: 'Ed25519' } as Algorithm, key, signature, message);
   } catch {
     return false;
   }
