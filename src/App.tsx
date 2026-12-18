@@ -3,6 +3,7 @@ import { AuthProvider } from './contexts/AuthContext';
 import { DataProvider } from './contexts/DataContext';
 import { ToastProvider } from './contexts/ToastContext';
 import ProtectedRoute from './components/ProtectedRoute';
+import OfflineStatus from './components/OfflineStatus';
 import Layout from './components/Layout';
 import Login from './pages/Login';
 import Dashboard from './pages/Dashboard';
@@ -29,7 +30,10 @@ export default function App() {
               element={
                 <ProtectedRoute>
                   <DataProvider>
-                    <Layout />
+                    <>
+                      <OfflineStatus />
+                      <Layout />
+                    </>
                   </DataProvider>
                 </ProtectedRoute>
               }

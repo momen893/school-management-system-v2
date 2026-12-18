@@ -2,6 +2,8 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState, t
 import { api } from '../lib/api';
 import type { AppData, ClassRow, Conflict, Me, Perm, Subject, Teacher } from '../lib/types';
 import { findAllConflicts } from '../lib/conflicts';
+import { useAuth } from './AuthContext';
+import { loadSnapshot, saveSnapshot } from '../lib/offlineStore';
 
 interface DataCtx {
   data: AppData;
@@ -25,24 +27,43 @@ const empty: AppData = { me: null, accounts_count: 0, classes: [], teachers: [],
 const Ctx = createContext<DataCtx | null>(null);
 
 export function DataProvider({ children }: { children: ReactNode }) {
+  const { session } = useAuth();
+  const accountId = session?.user?.id || '';
   const [data, setData] = useState<AppData>(empty);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
   const reload = useCallback(async () => {
+    setLoading(true);
     try {
       const d = await api<AppData>('/api/data');
       setData(d);
       setError(null);
+      if (accountId) {
+        try { await saveSnapshot(accountId, d); } catch (cacheError) { console.warn('Offline snapshot was not saved:', cacheError); }
+      }
     } catch (e: any) {
-      setError(e.message || 'تعذر تحميل البيانات');
+      const isNetworkFailure = !navigator.onLine || e?.status === 0 || e instanceof TypeError;
+      if (isNetworkFailure && accountId) {
+        try {
+          const cached = await loadSnapshot(accountId);
+          if (cached?.data?.me?.id === accountId) {
+            setData(cached.data);
+            setError(null);
+            return;
+          }
+        } catch (cacheError) {
+          console.warn('Offline snapshot could not be read:', cacheError);
+        }
+      }
+      setError(e.message || 'تعذر تحميل بيانات المدرسة');
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [accountId]);
 
   useEffect(() => {
-    reload();
+    void reload();
   }, [reload]);
 
   const value = useMemo<DataCtx>(() => {
@@ -60,9 +81,8 @@ export function DataProvider({ children }: { children: ReactNode }) {
       conflicts: findAllConflicts(data.entries, data.classes, data.teachers),
       subjectLabel: (k) => (k ? subjectByKey.get(k)?.label || k : '—'),
       subjectColor: (k) => (k ? subjectByKey.get(k)?.color || '#64748b' : '#64748b'),
-      schoolName: data.settings.school_name || data.me?.school.name || 'المدرسة الابتدائية',
+      schoolName: data.settings.school_name || data.me?.school.name || 'مدرستي',
       me: data.me,
-      // write permissions are principal-only (mirrors the server rule)
       can: (p) => data.me?.role === 'principal' || (!p.startsWith('manage_') && !!data.me?.perms?.[p]),
       isPrincipal: data.me?.role === 'principal',
       restrictedTeacher: data.me?.role === 'teacher' && !data.me?.perms?.view_all,
