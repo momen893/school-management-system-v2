@@ -43,19 +43,11 @@ export function setAdminCodePrompter(fn: (() => Promise<boolean>) | null) {
 
 async function queueOfflineScheduleWrite<T>(accountId: string, method: string, body: any): Promise<T> {
   const cached = await loadSnapshot(accountId);
-  if (!cached || cached.data?.me?.id !== accountId) {
-    throw new ApiError('لا توجد نسخة حديثة من بيانات المدرسة على هذا الجهاز. افتح البرنامج بالإنترنت أولاً.', 0, null);
-  }
-  if (cached.data.me?.role !== 'principal') {
-    throw new ApiError('التعديل دون إنترنت متاح لمدير المدرسة فقط.', 403, null);
-  }
+  if (!cached || cached.data?.me?.id !== accountId) throw new ApiError('لا توجد نسخة حديثة من بيانات المدرسة على هذا الجهاز. افتح البرنامج بالإنترنت أولاً.', 0, null);
+  if (cached.data.me?.role !== 'principal') throw new ApiError('التعديل دون إنترنت متاح لمدير المدرسة فقط.', 403, null);
   const permit = await loadOfflinePermit(accountId);
-  if (!permit || !(await verifyOfflinePermit(permit, accountId, cached.schoolId))) {
-    throw new ApiError('حتى تعدّل دون إنترنت، لازم تدخل رمز المدير مرة واحدة والإنترنت متصل حتى يتفعّل تصريح صالح لمدة 7 أيام.', 403, null);
-  }
-  if (method === 'POST' && body?.action === 'check') {
-    return { ok: true, conflicts: [] } as T;
-  }
+  if (!permit || !(await verifyOfflinePermit(permit, accountId, cached.schoolId))) throw new ApiError('حتى تعدّل دون إنترنت، لازم تدخل رمز المدير مرة واحدة والإنترنت متصل حتى يتفعّل تصريح صالح لمدة 7 أيام.', 403, null);
+  if (method === 'POST' && body?.action === 'check') return { ok: true, conflicts: [] } as T;
 
   const existingEntry = cached.data.entries.find((entry: any) => Number(entry.id) === Number(body?.id));
   const classIds = Array.from(new Set([
@@ -64,29 +56,34 @@ async function queueOfflineScheduleWrite<T>(accountId: string, method: string, b
   ].filter(Boolean)));
   if (!classIds.length) throw new ApiError('تعذر تحديد الصف المرتبط بهذا التعديل.', 400, null);
 
+  const previous = await listQueuedOperations(accountId);
+  const normalize = (rows: any[]) => rows.map((entry: any) => ({
+    day: String(entry.day), period: Number(entry.period), teacher_id: String(entry.teacher_id), subject: entry.subject || null,
+  })).sort((a: any, b: any) => a.day.localeCompare(b.day) || a.period - b.period || a.teacher_id.localeCompare(b.teacher_id) || String(a.subject || '').localeCompare(String(b.subject || '')));
+  const baseEntries = new Map<string, any[]>();
+  for (const classId of classIds) {
+    const prior = previous.find((item) => item.schoolId === cached.schoolId && item.body?.class_id === classId);
+    baseEntries.set(classId, prior?.body?.base_entries || normalize(cached.data.entries.filter((entry: any) => entry.class_id === classId)));
+  }
+
   const updatedData = applyScheduleChange(cached.data, method, body, cached.schoolId);
-  const operations = classIds.map((classId) => {
-    const classEntries = updatedData.entries
-      .filter((entry: any) => entry.class_id === classId)
-      .map((entry: any) => ({
-        day: entry.day,
-        period: Number(entry.period),
-        teacher_id: entry.teacher_id,
-        subject: entry.subject || null,
-      }));
-    return {
-      id: crypto.randomUUID(),
-      accountId,
-      schoolId: cached.schoolId,
-      deviceId: getOfflineDeviceId(),
-      path: '/api/schedule' as const,
-      method: 'POST' as const,
-      body: { action: 'bulk' as const, class_id: classId, entries: classEntries },
-      createdAt: new Date().toISOString(),
-      status: 'pending' as const,
-      attempts: 0,
-    };
-  });
+  const operations = classIds.map((classId) => ({
+    id: crypto.randomUUID(),
+    accountId,
+    schoolId: cached.schoolId,
+    deviceId: getOfflineDeviceId(),
+    path: '/api/schedule' as const,
+    method: 'POST' as const,
+    body: {
+      action: 'bulk' as const,
+      class_id: classId,
+      entries: normalize(updatedData.entries.filter((entry: any) => entry.class_id === classId)),
+      base_entries: baseEntries.get(classId) || [],
+    },
+    createdAt: new Date().toISOString(),
+    status: 'pending' as const,
+    attempts: 0,
+  }));
 
   await saveSnapshot(accountId, updatedData);
   try {
@@ -96,15 +93,9 @@ async function queueOfflineScheduleWrite<T>(accountId: string, method: string, b
     await saveSnapshot(accountId, cached.data);
     throw error;
   }
-
-  // Keep only the latest complete timetable for each affected class.
   const affected = new Set(classIds);
-  const previous = await listQueuedOperations(accountId);
-  await Promise.all(previous
-    .filter((item) => !operations.some((operation) => operation.id === item.id)
-      && item.schoolId === cached.schoolId && affected.has(item.body?.class_id))
-    .map((item) => removeQueuedOperation(item.id)));
-
+  const allQueued = await listQueuedOperations(accountId);
+  await Promise.all(allQueued.filter((item) => !operations.some((operation) => operation.id === item.id) && item.schoolId === cached.schoolId && affected.has(item.body?.class_id)).map((item) => removeQueuedOperation(item.id)));
   window.dispatchEvent(new Event('offline-data-updated'));
   return { ok: true, offline: true, queued: true, classes: classIds.length } as T;
 }

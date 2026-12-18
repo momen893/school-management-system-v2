@@ -13,7 +13,7 @@ export type QueuedOperation = {
   deviceId: string;
   path: '/api/schedule';
   method: 'POST';
-  body: { action: 'bulk'; class_id: string; entries: Array<{ day: string; period: number; teacher_id: string; subject: string | null }> };
+  body: { action: 'bulk'; class_id: string; entries: Array<{ day: string; period: number; teacher_id: string; subject: string | null }>; base_entries: Array<{ day: string; period: number; teacher_id: string; subject: string | null }> };
   createdAt: string;
   status: 'pending' | 'syncing' | 'failed';
   attempts: number;
