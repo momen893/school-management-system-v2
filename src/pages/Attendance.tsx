@@ -56,6 +56,44 @@ export default function Attendance() {
   useEffect(() => {
     if (!classId && classes.length) setClassId(classes[0].id);
   }, [classes, classId]);
+  useEffect(() => {
+    const refreshAfterSync = async () => {
+      await load();
+      if (tab === 'daily' && classId) {
+        try {
+          const result = await api<Payload>('/api/classes?resource=students&class_id=' + encodeURIComponent(classId) + '&date=' + encodeURIComponent(date));
+          setStudents(result.students || []); setAbsences(result.absences || []); setAbsentIds((result.absences || []).map((item) => item.student_id));
+        } catch (error) { console.warn('Attendance refresh after sync failed:', error); }
+      } else if (tab === 'report') {
+        try {
+          const result = await api<Payload>('/api/classes?resource=students&from=' + encodeURIComponent(from) + '&to=' + encodeURIComponent(to) + (classId ? '&class_id=' + encodeURIComponent(classId) : ''));
+          setStudents(result.students || []); setAbsences(result.absences || []);
+        } catch (error) { console.warn('Attendance report refresh after sync failed:', error); }
+      }
+    };
+    window.addEventListener('offline-sync-completed', refreshAfterSync);
+    return () => window.removeEventListener('offline-sync-completed', refreshAfterSync);
+  }, [tab, classId, date, from, to]);
+
+  useEffect(() => {
+    const refreshAfterSync = async () => {
+      await load();
+      if (tab === 'daily' && classId) {
+        try {
+          const result = await api<Payload>('/api/classes?resource=students&class_id=' + encodeURIComponent(classId) + '&date=' + encodeURIComponent(date));
+          setStudents(result.students || []); setAbsences(result.absences || []); setAbsentIds((result.absences || []).map((item) => item.student_id));
+        } catch (error) { console.warn('Attendance refresh after sync failed:', error); }
+      } else if (tab === 'report') {
+        try {
+          const result = await api<Payload>('/api/classes?resource=students&from=' + encodeURIComponent(from) + '&to=' + encodeURIComponent(to) + (classId ? '&class_id=' + encodeURIComponent(classId) : ''));
+          setStudents(result.students || []); setAbsences(result.absences || []);
+        } catch (error) { console.warn('Attendance report refresh after sync failed:', error); }
+      }
+    };
+    window.addEventListener('offline-sync-completed', refreshAfterSync);
+    return () => window.removeEventListener('offline-sync-completed', refreshAfterSync);
+  }, [tab, classId, date, from, to]);
+
 
   useEffect(() => {
     if (tab !== 'daily' || !classId) return;
@@ -124,6 +162,8 @@ export default function Attendance() {
     setBusy(true);
     try {
       await api('/api/classes?resource=students', { method: 'POST', body: { action: 'attendance', class_id: selectedClass.id, date, absent_ids: absentIds, reason } });
+      const latest = await api<Payload>('/api/classes?resource=students&class_id=' + encodeURIComponent(selectedClass.id) + '&date=' + encodeURIComponent(date));
+      setStudents(latest.students || []); setAbsences(latest.absences || []); setAbsentIds((latest.absences || []).map((item) => item.student_id));
       toast('تم حفظ غيابات ' + absentIds.length + ' تلميذ', 'success');
     } catch (e: any) { toast(e.message || 'تعذر حفظ الغيابات', 'error'); }
     finally { setBusy(false); }

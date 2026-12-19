@@ -28,11 +28,13 @@ export default function OfflineStatus() {
     window.addEventListener('online', onlineAgain);
     window.addEventListener('offline', offlineNow);
     window.addEventListener('offline-data-updated', changed);
+    window.addEventListener('offline-sync-completed', changed);
     void refresh();
     return () => {
       window.removeEventListener('online', onlineAgain);
       window.removeEventListener('offline', offlineNow);
       window.removeEventListener('offline-data-updated', changed);
+      window.removeEventListener('offline-sync-completed', changed);
     };
   }, [me?.id]);
 
@@ -40,8 +42,8 @@ export default function OfflineStatus() {
 
   const message = !online
     ? permitValid
-      ? 'أنت دون اتصال. تگدر تعدّل الجداول، والتعديلات محفوظة محلياً وتنتظر رجوع الإنترنت للمزامنة.'
-      : 'أنت دون اتصال. تگدر تشوف البيانات المحفوظة؛ تعديل الجداول يحتاج تصريح مدير تم تفعيله مسبقاً والإنترنت متصل.'
+      ? 'أنت دون اتصال. تگدر تضيف وتعدّل وتحذف بيانات المدرسة؛ كل التغييرات محفوظة على هذا الجهاز وتنتظر رجوع الإنترنت للمزامنة. إنشاء الحسابات وتغيير كلمات المرور واستعادة النسخ الاحتياطية تحتاج إنترنت.'
+      : 'أنت دون اتصال. تگدر تشوف البيانات المحفوظة؛ حتى تعدّل لازم يكون تصريح المدير متفعّل مسبقاً والإنترنت متصل وقت تفعيله.'
     : failed > 0
       ? 'باقي ' + failed + ' تعديل يحتاج مراجعة بسبب تعارض أو رفض من الخادم.'
       : 'توجد ' + pending + ' تعديلات محفوظة محلياً؛ جارٍ مزامنتها مع قاعدة بيانات المدرسة.';

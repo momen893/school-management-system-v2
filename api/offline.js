@@ -3,6 +3,11 @@ import supabase from './db-client.js';
 import { cors, requireUser, sendError, requireAdminWrite, T, sha256 } from './_shared.js';
 import { signOfflinePermit, verifyOfflinePermit } from './_offline.js';
 import scheduleHandler from './schedule.js';
+import teachersHandler from './teachers.js';
+import classesHandler from './classes.js';
+import subjectsHandler from './subjects.js';
+import settingsHandler from './settings.js';
+import authHandler from './auth.js';
 
 
 async function issuePermit(req, res) {
@@ -69,24 +74,181 @@ function responseResult(id, status, body, ok = status >= 200 && status < 300) {
   return { id, status, ok, body };
 }
 
+
+function resolveOfflineRoute(operation) {
+  const path = String(operation?.path || '');
+  const method = String(operation?.method || '').toUpperCase();
+  const body = operation?.body || {};
+  if (path === '/api/schedule' && method === 'POST' && body.action === 'bulk') return { type: 'schedule', handler: scheduleHandler };
+  if (path === '/api/teachers' && ['POST', 'PUT', 'DELETE'].includes(method)) return { type: 'teacher', table: T.teachers, key: 'id', handler: teachersHandler };
+  if (path === '/api/classes' && ['POST', 'PUT', 'DELETE'].includes(method)) return { type: 'class', table: T.classes, key: 'id', handler: classesHandler };
+  if (path === '/api/subjects' && ['POST', 'PUT', 'DELETE'].includes(method)) return { type: 'subject', table: T.subjects, key: 'key', handler: subjectsHandler };
+  if (path === '/api/settings' && method === 'PUT') return { type: 'settings', handler: settingsHandler };
+  if (path === '/api/classes?resource=students' && ['POST', 'PUT', 'DELETE'].includes(method)) {
+    if (method === 'POST' && body.action === 'import') return { type: 'student_import', handler: classesHandler, query: { resource: 'students' } };
+    if (method === 'POST' && body.action === 'attendance') return { type: 'attendance', handler: classesHandler, query: { resource: 'students' } };
+    if (method === 'POST' && body.action === 'create') return { type: 'student', table: 'sm_students', key: 'id', handler: classesHandler, query: { resource: 'students' } };
+    if (method === 'PUT' || method === 'DELETE') return { type: 'student', table: 'sm_students', key: 'id', handler: classesHandler, query: { resource: 'students' } };
+  }
+  if (path === '/api/auth' && method === 'PUT' && !body.password) return { type: 'account', table: T.accounts, key: 'id', handler: authHandler };
+  return null;
+}
+
+function projectRecord(type, row) {
+  if (!row) return null;
+  const fields = {
+    teacher: ['id', 'name', 'subject', 'phone', 'classes'],
+    class: ['id', 'grade', 'section', 'name'],
+    subject: ['key', 'label', 'color', 'grades'],
+    student: ['id', 'class_id', 'name', 'student_code'],
+    account: ['id', 'username', 'full_name', 'role', 'teacher_id', 'active', 'permissions'],
+  }[type] || [];
+  const result = {};
+  for (const field of fields) {
+    let value = row[field] ?? null;
+    if (Array.isArray(value)) value = [...value].map(String).sort();
+    if (field === 'permissions' && value && typeof value === 'object') value = Object.fromEntries(Object.keys(value).sort().map((key) => [key, value[key]]));
+    result[field] = value;
+  }
+  return JSON.stringify(result);
+}
+
+function patchMatches(type, current, body) {
+  if (!current) return false;
+  const keys = {
+    teacher: ['name', 'subject', 'phone', 'classes'],
+    class: ['grade', 'section', 'name'],
+    subject: ['label', 'color', 'grades'],
+    student: ['name', 'class_id', 'student_code'],
+    account: ['full_name', 'role', 'teacher_id', 'active', 'permissions'],
+  }[type] || [];
+  const desired = {};
+  const actual = {};
+  for (const key of keys) if (body[key] !== undefined) {
+    let value = body[key] ?? null;
+    let currentValue = current[key] ?? null;
+    if (Array.isArray(value)) value = [...value].map(String).sort();
+    if (Array.isArray(currentValue)) currentValue = [...currentValue].map(String).sort();
+    if (['name', 'full_name', 'label', 'subject'].includes(key) && typeof value === 'string') value = value.trim().replace(/\s+/g, ' ');
+    if (['phone', 'student_code', 'teacher_id'].includes(key) && value === '') value = null;
+    if (type === 'class' && key === 'name' && !value) value = 'الصف ' + body.grade + ' ' + (body.section === 'A' ? 'ألف' : body.section === 'B' ? 'باء' : body.section);
+    if (key === 'permissions' && value && typeof value === 'object') value = Object.fromEntries(Object.keys(value).sort().map((k) => [k, value[k]]));
+    if (key === 'permissions' && currentValue && typeof currentValue === 'object') currentValue = Object.fromEntries(Object.keys(currentValue).sort().map((k) => [k, currentValue[k]]));
+    desired[key] = value;
+    actual[key] = currentValue;
+  }
+  return JSON.stringify(desired) === JSON.stringify(actual);
+}
+
+function normalizeAbsences(rows) {
+  const unique = new Map();
+  for (const row of rows || []) unique.set(String(row.student_id), { student_id: String(row.student_id), reason: row.reason || null });
+  return [...unique.values()].sort((a, b) => a.student_id.localeCompare(b.student_id));
+}
+
+async function processGenericOperation(ctx, req, adminToken, operation, route) {
+  const body = operation.body || {};
+  const id = String(operation.id);
+  let current = null;
+  let currentSettings = null;
+
+  if (route.type === 'settings') {
+    const { data, error } = await supabase.from(T.settings).select('key,value').eq('school_id', ctx.school_id);
+    if (error) throw error;
+    currentSettings = {};
+    for (const row of data || []) if (!String(row.key).startsWith('admin_code')) currentSettings[row.key] = row.value;
+    const keys = ['school_name', 'academic_year', 'principal_name', 'deputy_name'].filter((key) => body[key] !== undefined);
+    const desiredAlreadyApplied = keys.every((key) => String(currentSettings[key] ?? '') === String(body[key] ?? ''));
+    if (desiredAlreadyApplied) return await finishGenericOperation(ctx, id, 200, { ok: true, already_applied: true });
+    if (!operation.baseData || keys.some((key) => String(currentSettings[key] ?? '') !== String(operation.baseData[key] ?? ''))) {
+      return await finishGenericOperation(ctx, id, 409, { error: 'تغيّرت إعدادات المدرسة على الخادم منذ آخر تحميل. احتفظنا بتعديلاتك محلياً ولم نستبدل إعدادات أحدث.', code: 'OFFLINE_BASE_VERSION_CONFLICT' }, false);
+    }
+  } else if (route.type === 'attendance') {
+    const classId = String(body.class_id || '');
+    const date = String(body.date || '');
+    const { data, error } = await supabase.from('sm_student_absences').select('student_id,reason').eq('school_id', ctx.school_id).eq('class_id', classId).eq('attendance_date', date);
+    if (error) throw error;
+    const currentCanonical = JSON.stringify(normalizeAbsences(data));
+    const desiredCanonical = JSON.stringify(normalizeAbsences((body.absent_ids || []).map((student_id) => ({ student_id, reason: String(body.reason || '').trim() || null }))));
+    if (currentCanonical === desiredCanonical) return await finishGenericOperation(ctx, id, 200, { ok: true, already_applied: true });
+    if (!Array.isArray(operation.baseData) || currentCanonical !== JSON.stringify(normalizeAbsences(operation.baseData))) {
+      return await finishGenericOperation(ctx, id, 409, { error: 'تغيّرت غيابات هذه الشعبة والتاريخ على الخادم منذ آخر تحميل. احتفظنا بتعديلاتك محلياً ولم نستبدل السجل الأحدث.', code: 'OFFLINE_BASE_VERSION_CONFLICT' }, false);
+    }
+  } else if (route.type !== 'student_import') {
+    const keyValue = String(body[route.key] || '');
+    const { data, error } = await supabase.from(route.table).select('*').eq('school_id', ctx.school_id).eq(route.key, keyValue).maybeSingle();
+    if (error) throw error;
+    current = data;
+    if (operation.method === 'POST') {
+      if (current) {
+        const same = route.type === 'class'
+          ? current.grade === body.grade && current.section === body.section
+          : patchMatches(route.type, current, body);
+        if (same) return await finishGenericOperation(ctx, id, 200, { ok: true, already_applied: true });
+        return await finishGenericOperation(ctx, id, 409, { error: 'يوجد سجل آخر يستخدم نفس المعرّف؛ لم نكتب فوق البيانات الموجودة.', code: 'OFFLINE_ID_CONFLICT' }, false);
+      }
+    } else if (operation.method === 'DELETE') {
+      if (!current) return await finishGenericOperation(ctx, id, 200, { ok: true, already_applied: true });
+      if (!operation.baseRecord || projectRecord(route.type, current) !== projectRecord(route.type, operation.baseRecord)) {
+        return await finishGenericOperation(ctx, id, 409, { error: 'تغيّرت بيانات هذا السجل على الخادم منذ آخر تحميل. احتفظنا بتعديلك محلياً ولم نحذف النسخة الأحدث.', code: 'OFFLINE_BASE_VERSION_CONFLICT' }, false);
+      }
+    } else {
+      if (!current) return await finishGenericOperation(ctx, id, 404, { error: 'السجل المطلوب تعديله لم يعد موجوداً على الخادم.' }, false);
+      if (patchMatches(route.type, current, body)) return await finishGenericOperation(ctx, id, 200, { ok: true, already_applied: true });
+      if (!operation.baseRecord || projectRecord(route.type, current) !== projectRecord(route.type, operation.baseRecord)) {
+        return await finishGenericOperation(ctx, id, 409, { error: 'تغيّرت بيانات هذا السجل على الخادم منذ آخر تحميل. احتفظنا بتعديلك محلياً ولم نستبدل النسخة الأحدث.', code: 'OFFLINE_BASE_VERSION_CONFLICT' }, false);
+      }
+    }
+  }
+
+  const subReq = {
+    method: operation.method,
+    headers: { ...req.headers, 'x-admin-token': adminToken, 'x-offline-sync': '1' },
+    body,
+    query: route.query || {},
+  };
+  const subRes = responseShim();
+  await route.handler(subReq, subRes);
+  const status = Number(subRes.statusCode || 500);
+  const responseBody = subRes.body || { error: 'لم يرجع الخادم نتيجة واضحة للعملية' };
+  return await finishGenericOperation(ctx, id, status, responseBody, status >= 200 && status < 300);
+}
+
+async function finishGenericOperation(ctx, id, status, body, ok = status >= 200 && status < 300) {
+  const nextStatus = ok ? 'completed' : status >= 500 ? 'pending' : 'failed';
+  const { error } = await supabase.from(OPERATIONS_TABLE).update({
+    status: nextStatus,
+    response: { status, body },
+    processed_at: nextStatus === 'pending' ? null : new Date().toISOString(),
+  }).eq('operation_id', id).eq('school_id', ctx.school_id);
+  if (error) throw error;
+  return responseResult(id, status, body, ok);
+}
+
 async function processOperation(ctx, req, adminToken, operation) {
   const id = String(operation?.id || '');
   const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
   if (!uuid.test(id)) return responseResult(id, 400, { error: 'معرّف عملية المزامنة غير صحيح' }, false);
-  if (operation.path !== '/api/schedule' || operation.method !== 'POST' || operation.body?.action !== 'bulk') {
-    return responseResult(id, 400, { error: 'يسمح بمزامنة تحديثات الجداول الأسبوعية فقط' }, false);
-  }
-  const body = operation.body;
+  const route = resolveOfflineRoute(operation);
+  if (!route) return responseResult(id, 400, { error: 'نوع التعديل غير مدعوم للمزامنة دون إنترنت' }, false);
+  const body = operation.body || {};
   const classId = String(body.class_id || '');
-  if (!classId || !Array.isArray(body.entries) || body.entries.length > 30) {
+  if (route.type === 'schedule' && (!classId || !Array.isArray(body.entries) || body.entries.length > 30)) {
     return responseResult(id, 400, { error: 'بيانات الجدول غير مكتملة أو تتجاوز الحد المسموح' }, false);
+  }
+  if (route.type === 'student_import' && (!Array.isArray(body.rows) || !body.rows.length || body.rows.length > 2000)) {
+    return responseResult(id, 400, { error: 'قائمة استيراد التلاميذ غير صالحة أو تتجاوز الحد المسموح' }, false);
+  }
+  if (route.type === 'attendance' && (!body.class_id || !/^\d{4}-\d{2}-\d{2}$/.test(String(body.date || '')) || !Array.isArray(body.absent_ids) || body.absent_ids.length > 5000)) {
+    return responseResult(id, 400, { error: 'بيانات تسجيل الغياب غير مكتملة' }, false);
   }
   const deviceId = String(operation.deviceId || '').slice(0, 120);
   if (!deviceId) return responseResult(id, 400, { error: 'معرّف الجهاز مفقود' }, false);
 
-  const requestHash = crypto.createHash('sha256')
-    .update(JSON.stringify({ path: operation.path, method: operation.method, body }))
-    .digest('hex');
+  const hashPayload = route.type === 'schedule' && operation.baseRecord === undefined && operation.baseData === undefined
+    ? { path: operation.path, method: operation.method, body }
+    : { path: operation.path, method: operation.method, body, baseRecord: operation.baseRecord || null, baseData: operation.baseData || null };
+  const requestHash = crypto.createHash('sha256').update(JSON.stringify(hashPayload)).digest('hex');
 
   const { data: prior, error: priorError } = await supabase
     .from(OPERATIONS_TABLE)
@@ -119,9 +281,9 @@ async function processOperation(ctx, req, adminToken, operation) {
       school_id: ctx.school_id,
       account_id: ctx.account.id,
       device_id: deviceId,
-      operation_type: 'schedule.bulk',
-      entity_type: 'schedule',
-      entity_id: classId,
+      operation_type: route.type + '.' + String(operation.method).toLowerCase(),
+      entity_type: route.type,
+      entity_id: route.type === 'schedule' ? classId : route.type === 'settings' ? ctx.school_id : route.type === 'attendance' ? (String(body.class_id) + ':' + String(body.date)) : route.type === 'student_import' ? 'import-batch' : String(body.id || body.key || ''),
       request_hash: requestHash,
       status: 'processing',
       created_at: new Date().toISOString(),
@@ -131,6 +293,8 @@ async function processOperation(ctx, req, adminToken, operation) {
       throw error;
     }
   }
+
+  if (route.type !== 'schedule') return await processGenericOperation(ctx, req, adminToken, operation, route);
 
   if (!Array.isArray(body.base_entries) || body.base_entries.length > 30) {
     const conflictBody = { error: 'نسخة الجدول الأساسية غير موجودة؛ لم نكتب فوق بيانات الخادم' };

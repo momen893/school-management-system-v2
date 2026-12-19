@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
-import { api, syncQueuedOperations } from '../lib/api';
+import { api, restoreQueuedLocalChanges, syncQueuedOperations } from '../lib/api';
 import type { AppData, ClassRow, Conflict, Me, Perm, Subject, Teacher } from '../lib/types';
 import { findAllConflicts } from '../lib/conflicts';
 import { useAuth } from './AuthContext';
@@ -37,11 +37,16 @@ export function DataProvider({ children }: { children: ReactNode }) {
     setLoading(true);
     try {
       const d = await api<AppData>('/api/data');
-      setData(d);
+      let visibleData = d;
       setError(null);
       if (accountId) {
-        try { await saveSnapshot(accountId, d); } catch (cacheError) { console.warn('Offline snapshot was not saved:', cacheError); }
+        try {
+          await saveSnapshot(accountId, d);
+          const restored = await restoreQueuedLocalChanges(accountId);
+          if (restored) visibleData = restored as AppData;
+        } catch (cacheError) { console.warn('Offline snapshot or queued changes could not be restored:', cacheError); }
       }
+      setData(visibleData);
     } catch (e: any) {
       const isNetworkFailure = !navigator.onLine || e?.status === 0 || e instanceof TypeError;
       if (isNetworkFailure && accountId) {
@@ -67,6 +72,14 @@ export function DataProvider({ children }: { children: ReactNode }) {
   }, [reload]);
 
   useEffect(() => {
+    if (!accountId || !data.me || !navigator.onLine) return;
+    void api('/api/classes?resource=students').catch((error) => console.warn('Student roster cache skipped:', error));
+    void api('/api/classes?resource=students&from=2000-01-01&to=2099-12-31').catch((error) => console.warn('Attendance history cache skipped:', error));
+    if (data.me.role === 'principal') void api('/api/auth?list=accounts').catch((error) => console.warn('Account list cache skipped:', error));
+  }, [accountId, data.me?.id, data.me?.role]);
+
+
+  useEffect(() => {
     if (!accountId) return;
     let active = true;
     const refreshLocal = async () => {
@@ -78,6 +91,7 @@ export function DataProvider({ children }: { children: ReactNode }) {
       }
     };
     const onOfflineUpdate = () => { void refreshLocal(); };
+    const onSyncCompleted = () => { if (active) void reload(); };
     const onOnline = async () => {
       let safeToReload = false;
       try {
@@ -89,11 +103,13 @@ export function DataProvider({ children }: { children: ReactNode }) {
       if (active && safeToReload) await reload();
     };
     window.addEventListener('offline-data-updated', onOfflineUpdate);
+    window.addEventListener('offline-sync-completed', onSyncCompleted);
     window.addEventListener('online', onOnline);
     if (navigator.onLine) void onOnline();
     return () => {
       active = false;
       window.removeEventListener('offline-data-updated', onOfflineUpdate);
+      window.removeEventListener('offline-sync-completed', onSyncCompleted);
       window.removeEventListener('online', onOnline);
     };
   }, [accountId, reload]);
