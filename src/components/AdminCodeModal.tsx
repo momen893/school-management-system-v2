@@ -51,7 +51,7 @@ export default function AdminCodeModal({ enabled }: { enabled: boolean }) {
     try {
       const r = await api<{ token: string; expires_at: string; is_default: boolean }>('/api/auth', { method: 'POST', body: { action: 'verify_code', code: code.trim() } });
       setAdminSession({ token: r.token, expires_at: r.expires_at });
-      toast(r.is_default ? 'تم التحقق. أنت تستخدم الرمز الابتدائي — يُنصح بتغييره من الإعدادات.' : 'تم التحقق من هوية المدير لمدة 30 دقيقة', r.is_default ? 'warning' : 'success');
+      toast(r.is_default ? 'تم التحقق. أنت تستخدم الرمز الابتدائي — يُنصح بتغييره من الإعدادات.' : 'تم التحقق من هوية المدير لمدة 60 دقيقة', r.is_default ? 'warning' : 'success');
       close(true);
     } catch (err: any) {
       setError(err.message);
@@ -63,7 +63,7 @@ export default function AdminCodeModal({ enabled }: { enabled: boolean }) {
   return (
     <Modal open={open} onClose={() => close(false)} title={<span className="flex items-center gap-2"><Lock className="w-5 h-5 text-amber-400" /> التحقق من هوية المدير</span>} maxWidth={420}>
       <form onSubmit={submit} className="p-5 sm:p-6 space-y-4">
-        <p className="text-sm text-slate-400">الإضافة والتعديل والحذف تتطلب إدخال رمز المدير الخاص. تبقى صلاحية التعديل مفعّلة 30 دقيقة.</p>
+        <p className="text-sm text-slate-400">الإضافة والتعديل والحذف تتطلب إدخال رمز المدير الخاص. تبقى صلاحية التعديل مفعّلة 60 دقيقة.</p>
         <input
           type="password"
           inputMode="text"
