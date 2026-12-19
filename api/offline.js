@@ -279,14 +279,13 @@ async function desktopUpdateHandler(req, res) {
   if (cors(req, res)) return;
   if (req.method !== 'POST') return res.status(405).json({ error: 'Method not allowed' });
   try {
-    const ctx = await requireUser(req, res);
-    if (!ctx) return;
+    // Public read-only update discovery; school authentication is not required.
     const { data: manifestBlob, error: manifestError } = await supabase.storage
       .from('desktop-updates')
       .download('latest.json');
     if (manifestError || !manifestBlob) return res.status(404).json({ error: 'No desktop update has been published yet.' });
     const manifest = JSON.parse(await manifestBlob.text());
-    const validVersion = typeof manifest?.version === 'string' && /^\\d+\\.\\d+\\.\\d+([-.][0-9A-Za-z.-]+)?$/.test(manifest.version);
+    const validVersion = typeof manifest?.version === 'string' && /^\d+\.\d+\.\d+([-.][0-9A-Za-z.-]+)?$/.test(manifest.version);
     const validHash = /^[a-f0-9]{64}$/.test(manifest?.sha256 || '');
     const validSize = Number.isSafeInteger(manifest?.size) && manifest.size > 0;
     const parts = manifest?.parts;
