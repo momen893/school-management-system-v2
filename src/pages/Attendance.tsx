@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { ClipboardList, FileSpreadsheet, Plus, Trash2, Users, CalendarDays, Search, Save, Upload } from 'lucide-react';
 import * as XLSX from 'xlsx';
 import { useData } from '../contexts/DataContext';
@@ -84,7 +84,7 @@ export default function Attendance() {
     return [...map.entries()].map(([id, count]) => ({ student: studentById.get(id), count })).filter((x) => x.student).sort((a, b) => b.count - a.count);
   }, [absences, studentById]);
 
-  const addStudent = async (e: React.FormEvent) => {
+  const addStudent = async (e: FormEvent) => {
     e.preventDefault();
     if (!selectedClass || !name.trim()) return;
     setBusy(true);
@@ -107,7 +107,7 @@ export default function Attendance() {
         const studentName = pick(row, ['اسمالتلميذ', 'اسمالطالب', 'الاسم', 'name', 'studentname']);
         const grade = pick(row, ['الصف', 'grade', 'المرحلة']);
         const section = normalizeSection(pick(row, ['الشعبة', 'section', 'الفرع']));
-        const classNameValue = pick(row, ['اسم الصف', 'الشعبة والصف', 'class']);
+        const classNameValue = pick(row, ['اسمالصف', 'الشعبةوالصف', 'class']);
         const cls = classes.find((c) => (grade && c.grade === grade && section && c.section === section) || (classNameValue && classLabel(c) === classNameValue));
         return { name: studentName, class_id: cls?.id || '', student_code: pick(row, ['رقمالتلميذ', 'رقمالطالب', 'الرقم', 'code', 'studentcode']) };
       }).filter((r) => r.name && r.class_id);

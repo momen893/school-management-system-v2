@@ -20,6 +20,7 @@ export default async function handler(req, res) {
     const sid = ctx.school_id;
 
     if (req.method === 'GET') {
+      if (ctx.restrictedTeacher) return res.status(403).json({ error: 'قائمة التلاميذ والغيابات غير متاحة لهذا الحساب' });
       const { class_id, date, from, to } = req.query || {};
       let studentsQuery = supabase.from('sm_students').select('*').eq('school_id', sid).order('name');
       if (class_id) studentsQuery = studentsQuery.eq('class_id', String(class_id));

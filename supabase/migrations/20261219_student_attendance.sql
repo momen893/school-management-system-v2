@@ -13,7 +13,7 @@ create index if not exists sm_students_school_class_idx
 create unique index if not exists sm_students_school_class_name_uidx
   on public.sm_students (school_id, class_id, lower(name));
 create unique index if not exists sm_students_school_code_uidx
-  on public.sm_students (school_id, student_code)
+  on public.sm_students (school_id, class_id, student_code)
   where student_code is not null and student_code <> '';
 
 create table if not exists public.sm_student_absences (
