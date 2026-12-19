@@ -103,24 +103,30 @@ function AccountModal({ open, account, onClose, onSaved }: { open: boolean; acco
               {data.teachers.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
             </select>
             {err('teacher_id')}
-            <p className="text-xs text-slate-500 mt-1">يرى المدرس جدوله وبياناته فقط، إلا إذا مُنح صلاحية «عرض جميع الجداول».</p>
+            <p className="text-xs text-slate-500 mt-1">يرتبط الحساب بملف المدرس داخل هذه المدرسة، ويعرض جدوله وإشعاراته فقط.</p>
           </div>
         )}
         {!self && (
           <div>
             <p className="text-sm font-medium text-slate-300 mb-1">الصلاحيات</p>
-            <p className="text-xs text-amber-300/80 mb-2">الإضافة والتعديل والحذف حصرية لمدير المدرسة بعد إدخال رمز المدير. {f.role === 'teacher' ? 'المدرس يرى جدوله فقط.' : 'الوكيل يستطيع العرض فقط.'}</p>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-              {allPerms.filter((p) => f.role !== 'teacher' || p === 'export').map((p) => (
-                <label key={p} className="flex items-start gap-2 p-2.5 bg-slate-700/40 rounded-lg cursor-pointer hover:bg-slate-700">
-                  <input type="checkbox" className="checkbox-custom mt-0.5" checked={!!perms[p]} onChange={() => setPerms((x) => ({ ...x, [p]: !x[p] }))} />
-                  <span>
-                    <span className="text-sm block">{PERM_LABELS[p]?.label || p}</span>
-                    <span className="text-[11px] text-slate-400">{PERM_LABELS[p]?.desc}</span>
-                  </span>
-                </label>
-              ))}
-            </div>
+            {f.role === 'teacher' ? (
+              <p className="text-xs text-slate-400 mb-2">صلاحيات المدرس ثابتة: يشوف جدوله وإشعارات مدرسته فقط، وما يگدر يشوف جداول أو حسابات بقية المدرسين أو يعدّل بيانات المدرسة.</p>
+            ) : (
+              <>
+                <p className="text-xs text-amber-300/80 mb-2">الإضافة والتعديل والحذف حصرية لمدير المدرسة بعد إدخال رمز المدير. الوكيل يستطيع العرض حسب الصلاحيات المحددة.</p>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                  {allPerms.map((p) => (
+                    <label key={p} className="flex items-start gap-2 p-2.5 bg-slate-700/40 rounded-lg cursor-pointer hover:bg-slate-700">
+                      <input type="checkbox" className="checkbox-custom mt-0.5" checked={!!perms[p]} onChange={() => setPerms((x) => ({ ...x, [p]: !x[p] }))} />
+                      <span>
+                        <span className="text-sm block">{PERM_LABELS[p]?.label || p}</span>
+                        <span className="text-[11px] text-slate-400">{PERM_LABELS[p]?.desc}</span>
+                      </span>
+                    </label>
+                  ))}
+                </div>
+              </>
+            )}
             <label className="flex items-center gap-2 mt-3 text-sm">
               <input type="checkbox" className="checkbox-custom" checked={f.active} onChange={() => setF({ ...f, active: !f.active })} /> الحساب مفعّل (ألغِ التحديد لإيقاف الدخول)
             </label>
@@ -215,7 +221,7 @@ export default function Accounts() {
                   <td><span className={`badge ${a.role === 'principal' ? 'badge-success' : a.role === 'deputy' ? 'badge-info' : 'badge-warning'}`}>{ROLE_LABELS[a.role]}</span></td>
                   <td style={{ whiteSpace: 'normal' }}>
                     <div className="flex flex-wrap gap-1 max-w-sm">
-                      {a.role === 'principal' ? <span className="text-xs text-emerald-300">كامل الصلاحيات</span> : Object.entries(a.permissions).filter(([, v]) => v).map(([k]) => <span key={k} className="px-2 py-0.5 rounded-md bg-slate-700 text-[11px]">{PERM_LABELS[k]?.label || k}</span>)}
+                      {a.role === 'principal' ? <span className="text-xs text-emerald-300">كامل الصلاحيات</span> : a.role === 'teacher' ? <span className="text-xs text-slate-300">جدوله وإشعاراته فقط</span> : Object.entries(a.permissions).filter(([, v]) => v).map(([k]) => <span key={k} className="px-2 py-0.5 rounded-md bg-slate-700 text-[11px]">{PERM_LABELS[k]?.label || k}</span>)}
                       {a.role !== 'principal' && !Object.values(a.permissions).some(Boolean) && <span className="text-xs text-slate-500">عرض جدوله فقط</span>}
                     </div>
                   </td>

@@ -28,7 +28,19 @@ export default async function handler(req, res) {
     const sid = ctx.school_id;
 
     if (req.method === 'GET') {
-      const { data, error } = await supabase.from(T.classes).select('*').eq('school_id', sid).order('grade_order').order('section');
+      let query = supabase.from(T.classes).select('*').eq('school_id', sid);
+      if (ctx.restrictedTeacher) {
+        const [teacher, entries] = await Promise.all([
+          supabase.from(T.teachers).select('classes').eq('school_id', sid).eq('id', ctx.account.teacher_id || '__none__').maybeSingle(),
+          supabase.from(T.entries).select('class_id').eq('school_id', sid).eq('teacher_id', ctx.account.teacher_id || '__none__'),
+        ]);
+        if (teacher.error) throw teacher.error;
+        if (entries.error) throw entries.error;
+        const ids = [...new Set([...(teacher.data?.classes || []), ...(entries.data || []).map((entry) => entry.class_id)])];
+        if (!ids.length) return res.status(200).json([]);
+        query = query.in('id', ids);
+      }
+      const { data, error } = await query.order('grade_order').order('section');
       if (error) throw error;
       return res.status(200).json(data);
     }

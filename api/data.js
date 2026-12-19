@@ -23,6 +23,8 @@ export default async function handler(req, res) {
     for (const s of settings.data) if (!s.key.startsWith('admin_code')) settingsObj[s.key] = s.value;
     const adminCodeDefault = !settings.data.some((s) => s.key === 'admin_code_hash');
     let teacherRows = teachers.data.map((t) => ({ ...t, classes: Array.isArray(t.classes) ? t.classes : [] }));
+    let classRows = classes.data;
+    let subjectRows = subjects.data;
     let entryRows = entries.data;
     let activityRows = activities.data;
     // A teacher account without "view_all" only receives its own record and timetable (enforced server-side)
@@ -30,6 +32,11 @@ export default async function handler(req, res) {
       const tid = ctx.account.teacher_id;
       teacherRows = teacherRows.filter((t) => t.id === tid);
       entryRows = entryRows.filter((e) => e.teacher_id === tid);
+      const ownTeacher = teacherRows[0];
+      const visibleClassIds = new Set([...(ownTeacher?.classes || []), ...entryRows.map((entry) => entry.class_id)]);
+      classRows = classRows.filter((cls) => visibleClassIds.has(cls.id));
+      subjectRows = subjectRows.filter((subject) => subject.key === ownTeacher?.subject);
+      for (const key of Object.keys(settingsObj)) if (!['school_name', 'academic_year', 'principal_name'].includes(key)) delete settingsObj[key];
       activityRows = [];
     }
     return res.status(200).json({
@@ -44,10 +51,10 @@ export default async function handler(req, res) {
         admin_code_default: ctx.role === 'principal' ? adminCodeDefault : undefined,
         school: { id: sid, name: school.data.name },
       },
-      accounts_count: accounts.count || 0,
-      classes: classes.data,
+      accounts_count: ctx.restrictedTeacher ? 0 : (accounts.count || 0),
+      classes: classRows,
       teachers: teacherRows,
-      subjects: subjects.data.map((s) => ({ ...s, grades: Array.isArray(s.grades) ? s.grades : [] })),
+      subjects: subjectRows.map((s) => ({ ...s, grades: Array.isArray(s.grades) ? s.grades : [] })),
       entries: entryRows,
       settings: settingsObj,
       activities: activityRows,

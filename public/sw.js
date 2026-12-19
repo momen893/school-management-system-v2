@@ -1,5 +1,5 @@
-const SHELL_CACHE = 'school-management-shell-v2';
-const ASSET_CACHE = 'school-management-assets-v2';
+const SHELL_CACHE = 'school-management-shell-v3';
+const ASSET_CACHE = 'school-management-assets-v3';
 const PREFIX = 'school-management-';
 
 self.addEventListener('install', (event) => {
@@ -71,4 +71,32 @@ self.addEventListener('fetch', (event) => {
       })
     );
   }
+});
+
+self.addEventListener('push', (event) => {
+  let payload = {};
+  try { payload = event.data ? event.data.json() : {}; } catch { payload = { body: event.data ? event.data.text() : '' }; }
+  const title = payload.title || 'إشعار من إدارة المدرسة';
+  const options = {
+    body: payload.body || 'لديك إشعار جديد.',
+    icon: '/icon-192.png',
+    badge: '/icon-192.png',
+    tag: payload.tag || 'school-management-notice',
+    renotify: true,
+    data: { url: payload.url || '/notifications', notificationId: payload.notificationId || null },
+  };
+  event.waitUntil(self.registration.showNotification(title, options));
+});
+self.addEventListener('notificationclick', (event) => {
+  event.notification.close();
+  const target = new URL(event.notification.data?.url || '/notifications', self.location.origin).href;
+  event.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(async (clients) => {
+    for (const client of clients) {
+      if (client.url.startsWith(self.location.origin)) {
+        await client.navigate(target);
+        return client.focus();
+      }
+    }
+    return self.clients.openWindow(target);
+  }));
 });

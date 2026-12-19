@@ -19,6 +19,9 @@ export const T = {
   activities: 'sm_activities',
   adminSessions: 'sm_admin_sessions',
   offlineOperations: 'sm_offline_operations',
+  notifications: 'sm_notifications',
+  notificationReads: 'sm_notification_reads',
+  pushSubscriptions: 'sm_push_subscriptions',
 };
 
 // Write permissions are reserved to the principal (after admin-code verification).
@@ -53,8 +56,7 @@ export function permsFor(account) {
   // Only the principal may modify data; teachers see only their own timetable.
   for (const p of WRITE_PERMS) out[p] = false;
   if (account.role === 'teacher') {
-    out.view_all = false;
-    out.backup = false;
+    for (const p of PERMS) out[p] = false;
   }
   return out;
 }
@@ -96,7 +98,7 @@ export async function requireUser(req, res) {
     role: account.role,
     perms,
     can: (p) => account.role === 'principal' || !!perms[p],
-    restrictedTeacher: account.role === 'teacher' && !perms.view_all,
+    restrictedTeacher: account.role === 'teacher',
   };
 }
 
