@@ -1,0 +1,32 @@
+name: Build legacy-compatible Windows desktop installer
+
+on:
+  workflow_dispatch:
+  push:
+    tags:
+      - "desktop-v*"
+
+permissions:
+  contents: write
+
+jobs:
+  build-windows-x86:
+    runs-on: windows-latest
+    env:
+      npm_config_arch: ia32
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Install dependencies and legacy Electron runtime
+        run: npm install --no-audit --no-fund
+      - name: Build website bundle
+        run: npm run build
+      - name: Package 32-bit Windows installer
+        run: npx electron-builder --win nsis --ia32 --publish always
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
