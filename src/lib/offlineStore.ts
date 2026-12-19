@@ -365,7 +365,10 @@ export function applyOfflineDataMutation(data: AppData, path: string, method: st
           return { ...data, teachers: rows, entries };
         }
       }
-    } else if (method === 'DELETE') return { ...data, teachers: rows.filter((row) => row.id !== id), entries: data.entries.filter((entry) => entry.teacher_id !== id) };
+    } else if (method === 'DELETE') {
+      const me = data.me?.teacher_id === id ? { ...data.me, teacher_id: null } : data.me;
+      return { ...data, me, teachers: rows.filter((row) => row.id !== id), entries: data.entries.filter((entry) => entry.teacher_id !== id) };
+    }
     return { ...data, teachers: rows };
   }
   if (route === '/api/classes') {

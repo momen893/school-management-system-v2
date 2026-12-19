@@ -113,6 +113,21 @@ function applyStudentResourceMutation(resources: any[], method: string, body: an
   if (!changed) throw new ApiError('ماكو نسخة محفوظة من قائمة التلاميذ على هذا الجهاز. افتح قسم التلاميذ بالإنترنت أولاً.', 0, null);
   return updated;
 }
+function applyRelatedResourceMutation(resources: any[], path: string, method: string, body: any): any[] {
+  if (method !== 'DELETE') return resources;
+  const id = String(body?.id || '');
+  const now = new Date().toISOString();
+  if (path === '/api/teachers') return resources.map((resource) => {
+    if (resource.path !== '/api/auth?list=accounts' || !Array.isArray(resource.data)) return resource;
+    return { ...resource, savedAt: now, data: resource.data.map((account: any) => String(account.teacher_id || '') === id ? { ...account, teacher_id: null } : account) };
+  });
+  if (path === '/api/classes') return resources.map((resource) => {
+    if (!isStudentResource(resource.path) || !Array.isArray(resource.data?.students)) return resource;
+    return { ...resource, savedAt: now, data: { ...resource.data, students: resource.data.students.filter((student: any) => String(student.class_id) !== id), absences: (resource.data.absences || []).filter((absence: any) => String(absence.class_id) !== id) } };
+  });
+  return resources;
+}
+
 function applyAccountResourceMutation(resources: any[], body: any): any[] {
   const now = new Date().toISOString();
   return resources.map((resource) => {
@@ -183,7 +198,13 @@ async function queueOfflineMutation<T>(path: string, method: string, inputBody: 
     if (method !== 'POST' && !baseRecord) throw new ApiError('الصف غير موجود في النسخة المحلية.', 404, null);
     localResponse = method === 'DELETE' ? { ok: true, offline: true, queued: true } : { ...baseRecord, ...body, created_at: baseRecord?.created_at || now };
   } else if (path === '/api/subjects') {
-    if (method === 'POST' && cached.data.subjects.some((item: any) => String(item.key) === String(body.key))) throw new ApiError('هذه المادة موجودة مسبقاً.', 409, null);
+    if (method === 'POST' && cached.data.subjects.some((item: any) => String(item.key) === String(body.key) || String(item.label).trim() === String(body.label || '').trim())) throw new ApiError('هذه المادة موجودة مسبقاً.', 409, null);
+    if (method === 'PUT' && cached.data.subjects.some((item: any) => String(item.key) !== String(body.key) && String(item.label).trim() === String(body.label || '').trim())) throw new ApiError('يوجد مادة أخرى بالاسم نفسه.', 409, null);
+    if (method === 'DELETE') {
+      const usedInEntries = cached.data.entries.filter((item: any) => String(item.subject) === String(body.key)).length;
+      const usedByTeachers = cached.data.teachers.filter((item: any) => String(item.subject) === String(body.key)).length;
+      if (usedInEntries || usedByTeachers) throw new ApiError('لا يمكن حذف المادة لأنها مرتبطة بجدول أو مدرس. غيّر ارتباطاتها أولاً.', 409, null);
+    }
     if (method !== 'POST') baseRecord = cached.data.subjects.find((item: any) => String(item.key) === String(body.key));
     if (method !== 'POST' && !baseRecord) throw new ApiError('المادة غير موجودة في النسخة المحلية.', 404, null);
     localResponse = method === 'DELETE' ? { ok: true, offline: true, queued: true } : { ...baseRecord, ...body, sort_order: baseRecord?.sort_order || cached.data.subjects.length + 1 };
@@ -236,6 +257,7 @@ async function queueOfflineMutation<T>(path: string, method: string, inputBody: 
   let nextResources = resources;
   if (isStudentResource(path)) nextResources = applyStudentResourceMutation(resources, method, body, accountId);
   if (path === '/api/auth') nextResources = applyAccountResourceMutation(resources, body);
+  if ((path === '/api/teachers' || path === '/api/classes') && method === 'DELETE') nextResources = applyRelatedResourceMutation(nextResources, path, method, body);
   await enqueueOperationWithSnapshot(operation, { accountId, schoolId: cached.schoolId, savedAt: now, data: nextData }, nextResources);
   window.dispatchEvent(new Event('offline-data-updated'));
   return localResponse as T;
@@ -394,6 +416,7 @@ export async function restoreQueuedLocalChanges(accountId: string): Promise<any 
         draft = applyScheduleChange(draft, 'POST', operation.body, cached.schoolId);
       } else if (['/api/teachers', '/api/classes', '/api/subjects', '/api/settings'].includes(operation.path)) {
         draft = applyOfflineDataMutation(draft, operation.path, operation.method, operation.body, cached.schoolId);
+        if ((operation.path === '/api/teachers' || operation.path === '/api/classes') && operation.method === 'DELETE') resources = applyRelatedResourceMutation(resources, operation.path, operation.method, operation.body);
       } else if (isStudentResource(operation.path)) {
         resources = applyStudentResourceMutation(resources, operation.method, operation.body, accountId);
       } else if (operation.path === '/api/auth') {
