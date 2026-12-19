@@ -2,7 +2,7 @@ import supabase from './db-client.js';
 import crypto from 'node:crypto';
 import { cors, requireUser, sendError, logActivity, deny, requireAdminWrite, sha256, T, PERMS, DEFAULT_PERMS, USER_DOMAIN, GRADES, DEFAULT_SUBJECTS, DEFAULT_ADMIN_CODE, permsFor } from './_shared.js';
 
-const SESSION_MINUTES = 30;
+const SESSION_MINUTES = 60;
 const MAX_FAILS = 5;
 const LOCK_MINUTES = 10;
 
