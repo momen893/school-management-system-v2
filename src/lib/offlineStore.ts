@@ -77,9 +77,13 @@ export async function saveSnapshot(accountId: string, data: AppData): Promise<vo
   const schoolId = data.me?.school?.id;
   if (!accountId || !schoolId) return;
   const db = await openDatabase();
+  const savedAt = new Date().toISOString();
+  const snapshot = { accountId, schoolId, savedAt, data } satisfies CachedSnapshot;
+  const apiResource = { key: accountId + '|/api/data', accountId, path: '/api/data', savedAt, data } satisfies CachedResource;
   await new Promise<void>((resolve, reject) => {
-    const tx = db.transaction(SNAPSHOTS, 'readwrite');
-    tx.objectStore(SNAPSHOTS).put({ accountId, schoolId, savedAt: new Date().toISOString(), data } satisfies CachedSnapshot);
+    const tx = db.transaction([SNAPSHOTS, RESOURCES], 'readwrite');
+    tx.objectStore(SNAPSHOTS).put(snapshot);
+    tx.objectStore(RESOURCES).put(apiResource);
     tx.oncomplete = () => resolve();
     tx.onerror = () => reject(tx.error || new Error('تعذر حفظ نسخة البيانات محلياً'));
     tx.onabort = () => reject(tx.error || new Error('تم إلغاء حفظ البيانات محلياً'));
@@ -151,6 +155,7 @@ export async function enqueueOperationWithSnapshot(
     tx.objectStore(SNAPSHOTS).put(snapshot);
     const resourceStore = tx.objectStore(RESOURCES);
     for (const resource of resources) resourceStore.put(resource);
+    resourceStore.put({ key: snapshot.accountId + '|/api/data', accountId: snapshot.accountId, path: '/api/data', savedAt: snapshot.savedAt, data: snapshot.data } satisfies CachedResource);
     tx.oncomplete = () => resolve();
     tx.onerror = () => reject(tx.error || new Error('تعذر حفظ التعديل المحلي وطابور المزامنة'));
     tx.onabort = () => reject(tx.error || new Error('تم إلغاء حفظ التعديل المحلي'));
