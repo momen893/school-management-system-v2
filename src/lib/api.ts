@@ -58,10 +58,10 @@ function isStudentResource(path: string): boolean {
 }
 
 function supportsOfflineMutation(path: string, method: string, body: any): boolean {
-  if (path === '/api/schedule') return method !== 'GET';
+  if (path === '/api/schedule') return method === 'DELETE' || (method === 'POST' && body?.action === 'bulk');
   if (['/api/teachers', '/api/classes', '/api/subjects'].includes(path)) return ['POST', 'PUT', 'DELETE'].includes(method);
   if (path === '/api/settings') return method === 'PUT';
-  if (path === '/api/classes?resource=students') return ['POST', 'PUT', 'DELETE'].includes(method);
+  if (path === '/api/classes?resource=students') return method === 'PUT' || method === 'DELETE' || (method === 'POST' && ['create', 'import', 'attendance'].includes(body?.action));
   if (path === '/api/auth') return method === 'PUT' && !body?.password;
   return false;
 }
@@ -312,7 +312,7 @@ export async function api<T = any>(path: string, opts: { method?: string; body?:
     if (cachedResource !== null) return cachedResource as T;
     throw new ApiError('هذا القسم يحتاج تحميل بياناته بالإنترنت مرة واحدة حتى تقدر تفتحه دون إنترنت.', 0, null);
   }
-  if (path === '/api/schedule' && method !== 'GET' && !navigator.onLine) return queueOfflineScheduleWrite<T>(accountId, method, opts.body || {});
+  if (path === '/api/schedule' && (method === 'DELETE' || (method === 'POST' && (opts.body as any)?.action === 'bulk')) && !navigator.onLine) return queueOfflineScheduleWrite<T>(accountId, method, opts.body || {});
   if (method !== 'GET' && !navigator.onLine) {
     if (supportsOfflineMutation(path, method, opts.body)) return queueOfflineMutation<T>(path, method, opts.body || {});
     throw new ApiError('هذه العملية تحتاج اتصالاً بالإنترنت؛ لم يتم حفظ أي تغيير.', 0, null);
@@ -331,7 +331,7 @@ export async function api<T = any>(path: string, opts: { method?: string; body?:
       body: opts.body !== undefined ? JSON.stringify(opts.body) : undefined,
     });
   } catch {
-    if (path === '/api/schedule' && method !== 'GET') return queueOfflineScheduleWrite<T>(accountId, method, opts.body || {});
+    if (path === '/api/schedule' && (method === 'DELETE' || (method === 'POST' && (opts.body as any)?.action === 'bulk'))) return queueOfflineScheduleWrite<T>(accountId, method, opts.body || {});
     if (method !== 'GET' && supportsOfflineMutation(path, method, opts.body)) return queueOfflineMutation<T>(path, method, opts.body || {});
     if (method === 'GET' && accountId) {
       const cachedResource = await loadOfflineResource(accountId, path);
