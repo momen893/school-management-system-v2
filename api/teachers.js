@@ -51,7 +51,7 @@ export default async function handler(req, res) {
       if (req.method === 'GET') {
         const date = String(req.query?.date || '');
         const month = String(req.query?.month || '');
-        let query = supabase.from(T.teacherAttendance).select('id, teacher_id, attendance_date, signed_at').eq('school_id', sid);
+        let query = supabase.from(T.teacherAttendance).select(month ? 'id, teacher_id, attendance_date, signed_at' : 'id, teacher_id, attendance_date, signed_at, signature_data').eq('school_id', sid);
         if (month) {
           if (!/^\d{4}-\d{2}$/.test(month)) return res.status(400).json({ error: 'صيغة الشهر غير صحيحة' });
           const [year, mm] = month.split('-').map(Number);
