@@ -17,26 +17,13 @@ export async function handleStudents(req, res, ctx) {
     const sid = ctx.school_id;
 
     if (req.method === 'GET') {
-      if (ctx.restrictedTeacher) return res.status(403).json({ error: 'قائمة التلاميذ والغيابات غير متاحة لهذا الحساب' });
-      const { class_id, date, from, to } = req.query || {};
+      if (ctx.restrictedTeacher) return res.status(403).json({ error: 'قائمة التلاميذ غير متاحة لهذا الحساب' });
+      const { class_id } = req.query || {};
       let studentsQuery = supabase.from('sm_students').select('*').eq('school_id', sid).order('name');
       if (class_id) studentsQuery = studentsQuery.eq('class_id', String(class_id));
       const { data: students, error: studentsError } = await studentsQuery;
       if (studentsError) throw studentsError;
-      let absences = [];
-      if (date || from || to) {
-        let q = supabase.from('sm_student_absences').select('*').eq('school_id', sid).order('attendance_date', { ascending: false });
-        if (class_id) q = q.eq('class_id', String(class_id));
-        if (date) q = q.eq('attendance_date', String(date));
-        else {
-          if (from) q = q.gte('attendance_date', String(from));
-          if (to) q = q.lte('attendance_date', String(to));
-        }
-        const { data, error } = await q.range(0, 9999);
-        if (error) throw error;
-        absences = data || [];
-      }
-      return res.status(200).json({ students: students || [], absences });
+      return res.status(200).json({ students: students || [] });
     }
 
     if (!(await requireAdminWrite(ctx, req, res))) return;
@@ -94,32 +81,6 @@ export async function handleStudents(req, res, ctx) {
         return res.status(201).json({ added: pending.length, skipped, invalid: rows.length - valid.length });
       }
 
-      if (body.action === 'attendance') {
-        const class_id = String(body.class_id || '');
-        const date = String(body.date || '');
-        const absentIds = [...new Set((Array.isArray(body.absent_ids) ? body.absent_ids : []).map(String))];
-        if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return res.status(400).json({ error: 'التاريخ غير صحيح' });
-        if (!(await ownedClassIds(sid, [class_id])).has(class_id)) return res.status(400).json({ error: 'الشعبة غير موجودة' });
-        const { data: roster, error: rosterError } = await supabase.from('sm_students').select('id').eq('school_id', sid).eq('class_id', class_id).range(0, 4999);
-        if (rosterError) throw rosterError;
-        const validIds = new Set((roster || []).map((r) => String(r.id)));
-        if (absentIds.some((id) => !validIds.has(id))) return res.status(400).json({ error: 'توجد أسماء لا تنتمي إلى الشعبة المختارة' });
-        const { data: previous, error: previousError } = await supabase.from('sm_student_absences').select('id,student_id').eq('school_id', sid).eq('class_id', class_id).eq('attendance_date', date);
-        if (previousError) throw previousError;
-        const keep = new Set(absentIds);
-        const removeIds = (previous || []).filter((r) => !keep.has(String(r.student_id))).map((r) => r.id);
-        if (removeIds.length) {
-          const { error } = await supabase.from('sm_student_absences').delete().eq('school_id', sid).in('id', removeIds);
-          if (error) throw error;
-        }
-        if (absentIds.length) {
-          const records = absentIds.map((student_id) => ({ school_id: sid, class_id, student_id, attendance_date: date, reason: String(body.reason || '').trim() || null, created_by: ctx.account.id }));
-          const { error } = await supabase.from('sm_student_absences').upsert(records, { onConflict: 'school_id,student_id,attendance_date' });
-          if (error) throw error;
-        }
-        await logActivity(ctx, 'تسجيل غيابات ' + absentIds.length + ' تلميذ بتاريخ ' + date, 'attendance');
-        return res.status(200).json({ ok: true, absent: absentIds.length });
-      }
       return res.status(400).json({ error: 'نوع العملية غير معروف' });
     }
 
@@ -140,8 +101,6 @@ export async function handleStudents(req, res, ctx) {
       if (!id) return res.status(400).json({ error: 'التلميذ غير محدد' });
       const { data: before } = await supabase.from('sm_students').select('name').eq('school_id', sid).eq('id', id).maybeSingle();
       if (!before) return res.status(404).json({ error: 'التلميذ غير موجود' });
-      const { error: absenceError } = await supabase.from('sm_student_absences').delete().eq('school_id', sid).eq('student_id', id);
-      if (absenceError) throw absenceError;
       const { error } = await supabase.from('sm_students').delete().eq('school_id', sid).eq('id', id);
       if (error) throw error;
       await logActivity(ctx, 'حذف التلميذ: ' + before.name, 'student');

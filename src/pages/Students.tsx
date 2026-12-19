@@ -12,7 +12,7 @@ function classLabel(c: ClassRow) { return c.name || ('الصف ' + c.grade + ' /
 function normalizeHeader(v: unknown) { return String(v ?? '').trim().toLowerCase().replace(/[\s_ـ-]/g, ''); }
 function pick(row: Record<string, unknown>, names: string[]) { const found = Object.keys(row).find((k) => names.includes(normalizeHeader(k))); return found ? String(row[found] ?? '').trim() : ''; }
 function normalizeSection(v: string) { const x = v.trim().toLowerCase(); if (['a','أ','الف','ألف','الاولى','الأولى'].includes(x)) return 'A'; if (['b','ب','باء','الثانية','الثانيه'].includes(x)) return 'B'; return x.toUpperCase(); }
-export default function Attendance() {
+export default function Students() {
  const { data, can, isPrincipal } = useData(); const toast = useToast(); const fileRef = useRef<HTMLInputElement>(null);
  const [students,setStudents]=useState<Student[]>([]); const [busy,setBusy]=useState(false); const [classId,setClassId]=useState(''); const [name,setName]=useState(''); const [code,setCode]=useState(''); const [search,setSearch]=useState('');
  const editable=isPrincipal && can('manage_classes'); const classes=data.classes; const selectedClass=classes.find(c=>c.id===classId)||classes[0];

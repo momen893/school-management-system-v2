@@ -86,7 +86,6 @@ function resolveOfflineRoute(operation) {
   if (path === '/api/settings' && method === 'PUT') return { type: 'settings', handler: settingsHandler };
   if (path === '/api/classes?resource=students' && ['POST', 'PUT', 'DELETE'].includes(method)) {
     if (method === 'POST' && body.action === 'import') return { type: 'student_import', handler: classesHandler, query: { resource: 'students' } };
-    if (method === 'POST' && body.action === 'attendance') return { type: 'attendance', handler: classesHandler, query: { resource: 'students' } };
     if (method === 'POST' && body.action === 'create') return { type: 'student', table: 'sm_students', key: 'id', handler: classesHandler, query: { resource: 'students' } };
     if (method === 'PUT' || method === 'DELETE') return { type: 'student', table: 'sm_students', key: 'id', handler: classesHandler, query: { resource: 'students' } };
   }
@@ -140,12 +139,6 @@ function patchMatches(type, current, body) {
   return JSON.stringify(desired) === JSON.stringify(actual);
 }
 
-function normalizeAbsences(rows) {
-  const unique = new Map();
-  for (const row of rows || []) unique.set(String(row.student_id), { student_id: String(row.student_id), reason: row.reason || null });
-  return [...unique.values()].sort((a, b) => a.student_id.localeCompare(b.student_id));
-}
-
 async function processGenericOperation(ctx, req, adminToken, operation, route) {
   const body = operation.body || {};
   const id = String(operation.id);
@@ -162,17 +155,6 @@ async function processGenericOperation(ctx, req, adminToken, operation, route) {
     if (desiredAlreadyApplied) return await finishGenericOperation(ctx, id, 200, { ok: true, already_applied: true });
     if (!operation.baseData || keys.some((key) => String(currentSettings[key] ?? '') !== String(operation.baseData[key] ?? ''))) {
       return await finishGenericOperation(ctx, id, 409, { error: 'تغيّرت إعدادات المدرسة على الخادم منذ آخر تحميل. احتفظنا بتعديلاتك محلياً ولم نستبدل إعدادات أحدث.', code: 'OFFLINE_BASE_VERSION_CONFLICT' }, false);
-    }
-  } else if (route.type === 'attendance') {
-    const classId = String(body.class_id || '');
-    const date = String(body.date || '');
-    const { data, error } = await supabase.from('sm_student_absences').select('student_id,reason').eq('school_id', ctx.school_id).eq('class_id', classId).eq('attendance_date', date);
-    if (error) throw error;
-    const currentCanonical = JSON.stringify(normalizeAbsences(data));
-    const desiredCanonical = JSON.stringify(normalizeAbsences((body.absent_ids || []).map((student_id) => ({ student_id, reason: String(body.reason || '').trim() || null }))));
-    if (currentCanonical === desiredCanonical) return await finishGenericOperation(ctx, id, 200, { ok: true, already_applied: true });
-    if (!Array.isArray(operation.baseData) || currentCanonical !== JSON.stringify(normalizeAbsences(operation.baseData))) {
-      return await finishGenericOperation(ctx, id, 409, { error: 'تغيّرت غيابات هذه الشعبة والتاريخ على الخادم منذ آخر تحميل. احتفظنا بتعديلاتك محلياً ولم نستبدل السجل الأحدث.', code: 'OFFLINE_BASE_VERSION_CONFLICT' }, false);
     }
   } else if (route.type !== 'student_import') {
     const keyValue = String(body[route.key] || '');
@@ -239,9 +221,6 @@ async function processOperation(ctx, req, adminToken, operation) {
   if (route.type === 'student_import' && (!Array.isArray(body.rows) || !body.rows.length || body.rows.length > 2000)) {
     return responseResult(id, 400, { error: 'قائمة استيراد التلاميذ غير صالحة أو تتجاوز الحد المسموح' }, false);
   }
-  if (route.type === 'attendance' && (!body.class_id || !/^\d{4}-\d{2}-\d{2}$/.test(String(body.date || '')) || !Array.isArray(body.absent_ids) || body.absent_ids.length > 5000)) {
-    return responseResult(id, 400, { error: 'بيانات تسجيل الغياب غير مكتملة' }, false);
-  }
   const deviceId = String(operation.deviceId || '').slice(0, 120);
   if (!deviceId) return responseResult(id, 400, { error: 'معرّف الجهاز مفقود' }, false);
 
@@ -283,7 +262,7 @@ async function processOperation(ctx, req, adminToken, operation) {
       device_id: deviceId,
       operation_type: route.type + '.' + String(operation.method).toLowerCase(),
       entity_type: route.type,
-      entity_id: route.type === 'schedule' ? classId : route.type === 'settings' ? ctx.school_id : route.type === 'attendance' ? (String(body.class_id) + ':' + String(body.date)) : route.type === 'student_import' ? 'import-batch' : String(body.id || body.key || ''),
+      entity_id: route.type === 'schedule' ? classId : route.type === 'settings' ? ctx.school_id : route.type === 'student_import' ? 'import-batch' : String(body.id || body.key || ''),
       request_hash: requestHash,
       status: 'processing',
       created_at: new Date().toISOString(),

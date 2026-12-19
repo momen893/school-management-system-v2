@@ -61,12 +61,12 @@ function supportsOfflineMutation(path: string, method: string, body: any): boole
   if (path === '/api/schedule') return method === 'DELETE' || (method === 'POST' && body?.action === 'bulk');
   if (['/api/teachers', '/api/classes', '/api/subjects'].includes(path)) return ['POST', 'PUT', 'DELETE'].includes(method);
   if (path === '/api/settings') return method === 'PUT';
-  if (path === '/api/classes?resource=students') return method === 'PUT' || method === 'DELETE' || (method === 'POST' && ['create', 'import', 'attendance'].includes(body?.action));
+  if (path === '/api/classes?resource=students') return method === 'PUT' || method === 'DELETE' || (method === 'POST' && ['create', 'import'].includes(body?.action));
   if (path === '/api/auth') return method === 'PUT' && !body?.password;
   return false;
 }
 
-function applyStudentResourceMutation(resources: any[], method: string, body: any, accountId: string): any[] {
+function applyStudentResourceMutation(resources: any[], method: string, body: any): any[] {
   let changed = false;
   const now = new Date().toISOString();
   const updated = resources.map((resource) => {
@@ -74,13 +74,8 @@ function applyStudentResourceMutation(resources: any[], method: string, body: an
     changed = true;
     const url = new URL(resource.path, 'https://offline.local');
     const filterClass = url.searchParams.get('class_id');
-    const filterDate = url.searchParams.get('date');
-    const filterFrom = url.searchParams.get('from');
-    const filterTo = url.searchParams.get('to');
     const visibleClass = (classId: string) => !filterClass || filterClass === classId;
-    const visibleDate = (date: string) => (!filterDate || filterDate === date) && (!filterFrom || date >= filterFrom) && (!filterTo || date <= filterTo);
     const students = [...resource.data.students];
-    let absences = [...(resource.data.absences || [])];
     if (method === 'POST' && body.action === 'create') {
       if (visibleClass(String(body.class_id)) && !students.some((item: any) => item.id === body.id)) students.push({ id: body.id, school_id: students[0]?.school_id, class_id: String(body.class_id), name: String(body.name).trim(), student_code: body.student_code || null, created_at: now });
     } else if (method === 'POST' && body.action === 'import') {
@@ -89,13 +84,6 @@ function applyStudentResourceMutation(resources: any[], method: string, body: an
         const duplicate = students.some((item: any) => String(item.class_id) === String(row.class_id) && String(item.name).trim().toLocaleLowerCase() === name.toLocaleLowerCase());
         const codeDuplicate = row.student_code && students.some((item: any) => String(item.student_code || '') === String(row.student_code));
         if (visibleClass(String(row.class_id)) && !duplicate && !codeDuplicate) students.push({ id: row.id, class_id: String(row.class_id), name, student_code: row.student_code || null, created_at: now });
-      }
-    } else if (method === 'POST' && body.action === 'attendance') {
-      const classId = String(body.class_id);
-      const date = String(body.date);
-      absences = absences.filter((item: any) => !(String(item.class_id) === classId && String(item.attendance_date) === date));
-      if (visibleClass(classId) && visibleDate(date)) {
-        for (const studentId of body.absent_ids || []) absences.push({ id: 'offline-' + makeOfflineId('abs_'), school_id: students[0]?.school_id, class_id: classId, student_id: String(studentId), attendance_date: date, reason: String(body.reason || '').trim() || null, created_by: accountId });
       }
     } else if (method === 'PUT') {
       const index = students.findIndex((item: any) => String(item.id) === String(body.id));
@@ -106,9 +94,9 @@ function applyStudentResourceMutation(resources: any[], method: string, body: an
       } else if (visibleClass(String(body.class_id))) students.push({ id: body.id, name: String(body.name || '').trim(), class_id: String(body.class_id), student_code: String(body.student_code || '').trim() || null });
     } else if (method === 'DELETE') {
       const id = String(body.id);
-      return { ...resource, savedAt: now, data: { ...resource.data, students: students.filter((item: any) => String(item.id) !== id), absences: absences.filter((item: any) => String(item.student_id) !== id) } };
+      return { ...resource, savedAt: now, data: { ...resource.data, students: students.filter((item: any) => String(item.id) !== id) } };
     }
-    return { ...resource, savedAt: now, data: { ...resource.data, students, absences } };
+    return { ...resource, savedAt: now, data: { ...resource.data, students } };
   });
   if (!changed) throw new ApiError('ماكو نسخة محفوظة من قائمة التلاميذ على هذا الجهاز. افتح قسم التلاميذ بالإنترنت أولاً.', 0, null);
   return updated;
@@ -123,7 +111,7 @@ function applyRelatedResourceMutation(resources: any[], path: string, method: st
   });
   if (path === '/api/classes') return resources.map((resource) => {
     if (!isStudentResource(resource.path) || !Array.isArray(resource.data?.students)) return resource;
-    return { ...resource, savedAt: now, data: { ...resource.data, students: resource.data.students.filter((student: any) => String(student.class_id) !== id), absences: (resource.data.absences || []).filter((absence: any) => String(absence.class_id) !== id) } };
+    return { ...resource, savedAt: now, data: { ...resource.data, students: resource.data.students.filter((student: any) => String(student.class_id) !== id) } };
   });
   return resources;
 }
@@ -145,25 +133,10 @@ async function loadOfflineResource(accountId: string, path: string): Promise<any
   if (!resources.length) return null;
   const canonical = resources.find((item) => item.path === '/api/classes?resource=students') || resources[resources.length - 1];
   const students = canonical.data.students;
-  const absencesByKey = new Map<string, any>();
-  for (const resource of resources) for (const absence of resource.data.absences || []) {
-    const key = String(absence.id || (absence.student_id + '|' + absence.attendance_date));
-    absencesByKey.set(key, absence);
-  }
   const url = new URL(path, 'https://offline.local');
   const classId = url.searchParams.get('class_id');
-  const date = url.searchParams.get('date');
-  const from = url.searchParams.get('from');
-  const to = url.searchParams.get('to');
   const visibleStudents = classId ? students.filter((item: any) => String(item.class_id) === classId) : students;
-  const absences = [...absencesByKey.values()].filter((item: any) => {
-    if (classId && String(item.class_id) !== classId) return false;
-    if (date && String(item.attendance_date) !== date) return false;
-    if (!date && from && String(item.attendance_date) < from) return false;
-    if (!date && to && String(item.attendance_date) > to) return false;
-    return true;
-  }).sort((a: any, b: any) => String(b.attendance_date).localeCompare(String(a.attendance_date)));
-  return { students: visibleStudents, absences };
+  return { students: visibleStudents };
 }
 
 async function queueOfflineMutation<T>(path: string, method: string, inputBody: any): Promise<T> {
@@ -229,9 +202,6 @@ async function queueOfflineMutation<T>(path: string, method: string, inputBody: 
         if (!seen.has(key)) { seen.add(key); added++; }
       }
       localResponse = { added, skipped: body.rows.length - added, invalid: 0, offline: true, queued: true };
-    } else if (method === 'POST' && body.action === 'attendance') {
-      baseData = studentResources.flatMap((item) => item.data.absences || []).filter((item: any) => String(item.class_id) === String(body.class_id) && String(item.attendance_date) === String(body.date));
-      localResponse = { ok: true, absent: (body.absent_ids || []).length, offline: true, queued: true };
     } else {
       baseRecord = allStudents.find((item: any) => String(item.id) === String(body.id));
       if (!baseRecord) throw new ApiError('التلميذ غير موجود في النسخة المحلية.', 404, null);
@@ -255,7 +225,7 @@ async function queueOfflineMutation<T>(path: string, method: string, inputBody: 
   let nextData = cached.data;
   if (['/api/teachers', '/api/classes', '/api/subjects', '/api/settings'].includes(path)) nextData = applyOfflineDataMutation(cached.data, path, method, body, cached.schoolId);
   let nextResources = resources;
-  if (isStudentResource(path)) nextResources = applyStudentResourceMutation(resources, method, body, accountId);
+  if (isStudentResource(path)) nextResources = applyStudentResourceMutation(resources, method, body);
   if (path === '/api/auth') nextResources = applyAccountResourceMutation(resources, body);
   if ((path === '/api/teachers' || path === '/api/classes') && method === 'DELETE') nextResources = applyRelatedResourceMutation(nextResources, path, method, body);
   await enqueueOperationWithSnapshot(operation, { accountId, schoolId: cached.schoolId, savedAt: now, data: nextData }, nextResources);

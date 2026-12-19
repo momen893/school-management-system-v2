@@ -74,7 +74,6 @@ export function DataProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (!accountId || !data.me || !navigator.onLine) return;
     void api('/api/classes?resource=students').catch((error) => console.warn('Student roster cache skipped:', error));
-    void api('/api/classes?resource=students&from=2000-01-01&to=2099-12-31').catch((error) => console.warn('Attendance history cache skipped:', error));
     if (data.me.role === 'principal') void api('/api/auth?list=accounts').catch((error) => console.warn('Account list cache skipped:', error));
   }, [accountId, data.me?.id, data.me?.role]);
 
