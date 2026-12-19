@@ -26,14 +26,16 @@ export class ApiError extends Error {
 const ADMIN_KEY = 'sms_admin_token';
 export function getAdminSession(): { token: string; expires_at: string } | null {
   try {
-    const s = JSON.parse(sessionStorage.getItem(ADMIN_KEY) || 'null');
+    const s = JSON.parse(localStorage.getItem(ADMIN_KEY) || sessionStorage.getItem(ADMIN_KEY) || 'null');
+    if (s) localStorage.setItem(ADMIN_KEY, JSON.stringify(s));
     if (s && new Date(s.expires_at).getTime() > Date.now()) return s;
   } catch { /* ignore */ }
   return null;
 }
 export function setAdminSession(s: { token: string; expires_at: string } | null) {
-  if (s) sessionStorage.setItem(ADMIN_KEY, JSON.stringify(s));
-  else sessionStorage.removeItem(ADMIN_KEY);
+  if (s) localStorage.setItem(ADMIN_KEY, JSON.stringify(s));
+  else localStorage.removeItem(ADMIN_KEY);
+  sessionStorage.removeItem(ADMIN_KEY);
   window.dispatchEvent(new Event('admin-session'));
 }
 let prompter: (() => Promise<boolean>) | null = null;
