@@ -286,7 +286,7 @@ async function desktopUpdateHandler(req, res) {
       .download('latest.json');
     if (manifestError || !manifestBlob) return res.status(404).json({ error: 'No desktop update has been published yet.' });
     const manifest = JSON.parse(await manifestBlob.text());
-    if (!manifest || typeof manifest.version !== 'string' || !/^\\d+\\.\\d+\\.\\d+([-.][0-9A-Za-z.-]+)?$/.test(manifest.version) || typeof manifest.file !== 'string' || !/^releases\\/[A-Za-z0-9.-]+\\/SchoolManagementNative-win-x64\\.zip$/.test(manifest.file) || !/^[a-f0-9]{64}$/.test(manifest.sha256 || '') || !Number.isSafeInteger(manifest.size) || manifest.size < 1) {
+    if (!manifest || typeof manifest.version !== 'string' || !/^\d+\.\d+\.\d+([-.][0-9A-Za-z.-]+)?$/.test(manifest.version) || typeof manifest.file !== 'string' || !/^releases\/[A-Za-z0-9.-]+\/SchoolManagement-win-x64\.zip$/.test(manifest.file) || !/^[a-f0-9]{64}$/.test(manifest.sha256 || '') || !Number.isSafeInteger(manifest.size) || manifest.size < 1) {
       return res.status(502).json({ error: 'The update manifest is invalid.' });
     }
     const { data: signed, error: signedError } = await supabase.storage
