@@ -289,7 +289,7 @@ export function getOfflineDeviceId(): string {
   }
 }
 
-export function applyScheduleChange(data: AppData, method: string, body: any, _schoolId: string): AppData {
+export function applyScheduleChange(data: AppData, method: string, body: any, schoolId: string): AppData {
   let entries = [...(data.entries as any[])];
   const now = new Date().toISOString();
   if (method === 'POST' && body?.action === 'bulk') {
@@ -399,7 +399,7 @@ export function applyOfflineDataMutation(data: AppData, path: string, method: st
   if (route === '/api/settings' && method === 'PUT') {
     const settings = { ...data.settings };
     for (const [key, value] of Object.entries(body || {})) if (typeof value === 'string') settings[key] = value;
-    const me = body.school_name ? { ...data.me, school: data.me?.school ? { ...data.me.school, name: String(body.school_name) } : data.me?.school } : data.me;
+    const me = body.school_name && data.me ? { ...data.me, school: { ...data.me.school, name: String(body.school_name) } } : data.me;
     return { ...data, settings, me };
   }
   return data;
