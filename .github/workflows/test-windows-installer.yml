@@ -1,6 +1,11 @@
 name: Test Windows installer runtime
 
 on:
+  push:
+    branches:
+      - "desktop/legacy-windows-compat"
+    paths:
+      - ".github/workflows/test-windows-installer.yml"
   workflow_dispatch:
     inputs:
       artifact_id:
@@ -21,7 +26,7 @@ jobs:
         shell: pwsh
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          ARTIFACT_ID: ${{ inputs.artifact_id }}
+          ARTIFACT_ID: ${{ inputs.artifact_id || '17316667812' }}
         run: |
           $headers = @{
             Authorization = "Bearer $env:GH_TOKEN"
