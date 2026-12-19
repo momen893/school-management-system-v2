@@ -17,7 +17,6 @@ import Settings from './pages/Settings';
 import Register from './pages/Register';
 import Subjects from './pages/Subjects';
 import Accounts from './pages/Accounts';
-import Students from './pages/Students';
 
 export default function App() {
   return (
@@ -49,7 +48,6 @@ export default function App() {
               <Route path="/settings" element={<Settings />} />
               <Route path="/subjects" element={<Subjects />} />
               <Route path="/accounts" element={<Accounts />} />
-              <Route path="/students" element={<Students />} />
             </Route>
             <Route path="*" element={<Navigate to="/" replace />} />
           </Routes>

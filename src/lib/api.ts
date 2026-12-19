@@ -53,54 +53,14 @@ function makeOfflineId(prefix: string): string {
   return prefix + value.replace(/-/g, '');
 }
 
-function isStudentResource(path: string): boolean {
-  return path.startsWith('/api/classes?resource=students');
-}
-
 function supportsOfflineMutation(path: string, method: string, body: any): boolean {
   if (path === '/api/schedule') return method === 'DELETE' || (method === 'POST' && body?.action === 'bulk');
   if (['/api/teachers', '/api/classes', '/api/subjects'].includes(path)) return ['POST', 'PUT', 'DELETE'].includes(method);
   if (path === '/api/settings') return method === 'PUT';
-  if (path === '/api/classes?resource=students') return method === 'PUT' || method === 'DELETE' || (method === 'POST' && ['create', 'import'].includes(body?.action));
   if (path === '/api/auth') return method === 'PUT' && !body?.password;
   return false;
 }
 
-function applyStudentResourceMutation(resources: any[], method: string, body: any): any[] {
-  let changed = false;
-  const now = new Date().toISOString();
-  const updated = resources.map((resource) => {
-    if (!isStudentResource(resource.path) || !Array.isArray(resource.data?.students)) return resource;
-    changed = true;
-    const url = new URL(resource.path, 'https://offline.local');
-    const filterClass = url.searchParams.get('class_id');
-    const visibleClass = (classId: string) => !filterClass || filterClass === classId;
-    const students = [...resource.data.students];
-    if (method === 'POST' && body.action === 'create') {
-      if (visibleClass(String(body.class_id)) && !students.some((item: any) => item.id === body.id)) students.push({ id: body.id, school_id: students[0]?.school_id, class_id: String(body.class_id), name: String(body.name).trim(), student_code: body.student_code || null, created_at: now });
-    } else if (method === 'POST' && body.action === 'import') {
-      for (const row of body.rows || []) {
-        const name = String(row.name || '').trim().replace(/\s+/g, ' ');
-        const duplicate = students.some((item: any) => String(item.class_id) === String(row.class_id) && String(item.name).trim().toLocaleLowerCase() === name.toLocaleLowerCase());
-        const codeDuplicate = row.student_code && students.some((item: any) => String(item.student_code || '') === String(row.student_code));
-        if (visibleClass(String(row.class_id)) && !duplicate && !codeDuplicate) students.push({ id: row.id, class_id: String(row.class_id), name, student_code: row.student_code || null, created_at: now });
-      }
-    } else if (method === 'PUT') {
-      const index = students.findIndex((item: any) => String(item.id) === String(body.id));
-      if (index >= 0) {
-        const updated = { ...students[index], name: String(body.name || '').trim(), class_id: String(body.class_id), student_code: String(body.student_code || '').trim() || null };
-        if (visibleClass(updated.class_id)) students[index] = updated;
-        else students.splice(index, 1);
-      } else if (visibleClass(String(body.class_id))) students.push({ id: body.id, name: String(body.name || '').trim(), class_id: String(body.class_id), student_code: String(body.student_code || '').trim() || null });
-    } else if (method === 'DELETE') {
-      const id = String(body.id);
-      return { ...resource, savedAt: now, data: { ...resource.data, students: students.filter((item: any) => String(item.id) !== id) } };
-    }
-    return { ...resource, savedAt: now, data: { ...resource.data, students } };
-  });
-  if (!changed) throw new ApiError('ماكو نسخة محفوظة من قائمة التلاميذ على هذا الجهاز. افتح قسم التلاميذ بالإنترنت أولاً.', 0, null);
-  return updated;
-}
 function applyRelatedResourceMutation(resources: any[], path: string, method: string, body: any): any[] {
   if (method !== 'DELETE') return resources;
   const id = String(body?.id || '');
@@ -108,10 +68,6 @@ function applyRelatedResourceMutation(resources: any[], path: string, method: st
   if (path === '/api/teachers') return resources.map((resource) => {
     if (resource.path !== '/api/auth?list=accounts' || !Array.isArray(resource.data)) return resource;
     return { ...resource, savedAt: now, data: resource.data.map((account: any) => String(account.teacher_id || '') === id ? { ...account, teacher_id: null } : account) };
-  });
-  if (path === '/api/classes') return resources.map((resource) => {
-    if (!isStudentResource(resource.path) || !Array.isArray(resource.data?.students)) return resource;
-    return { ...resource, savedAt: now, data: { ...resource.data, students: resource.data.students.filter((student: any) => String(student.class_id) !== id) } };
   });
   return resources;
 }
@@ -128,15 +84,7 @@ function applyAccountResourceMutation(resources: any[], body: any): any[] {
 async function loadOfflineResource(accountId: string, path: string): Promise<any | null> {
   const exact = await loadResourceSnapshot(accountId, path);
   if (exact !== null) return exact;
-  if (!isStudentResource(path)) return null;
-  const resources = (await listResourceSnapshots(accountId)).filter((item) => isStudentResource(item.path) && Array.isArray(item.data?.students));
-  if (!resources.length) return null;
-  const canonical = resources.find((item) => item.path === '/api/classes?resource=students') || resources[resources.length - 1];
-  const students = canonical.data.students;
-  const url = new URL(path, 'https://offline.local');
-  const classId = url.searchParams.get('class_id');
-  const visibleStudents = classId ? students.filter((item: any) => String(item.class_id) === classId) : students;
-  return { students: visibleStudents };
+
 }
 
 async function queueOfflineMutation<T>(path: string, method: string, inputBody: any): Promise<T> {
@@ -183,30 +131,6 @@ async function queueOfflineMutation<T>(path: string, method: string, inputBody: 
     localResponse = method === 'DELETE' ? { ok: true, offline: true, queued: true } : { ...baseRecord, ...body, sort_order: baseRecord?.sort_order || cached.data.subjects.length + 1 };
   } else if (path === '/api/settings') {
     baseData = { ...cached.data.settings };
-  } else if (isStudentResource(path)) {
-    const studentResources = resources.filter((item) => isStudentResource(item.path) && Array.isArray(item.data?.students));
-    if (!studentResources.length) throw new ApiError('ماكو نسخة محفوظة من قائمة التلاميذ على هذا الجهاز. افتح قسم التلاميذ بالإنترنت أولاً.', 0, null);
-    const canonicalRoster = studentResources.find((item) => item.path === '/api/classes?resource=students') || studentResources[studentResources.length - 1];
-    const allStudents = canonicalRoster.data.students;
-    if (method === 'POST' && body.action === 'create') {
-      body.id = body.id || makeOfflineId('st_off_');
-      const duplicate = allStudents.some((item: any) => String(item.class_id) === String(body.class_id) && String(item.name).trim().toLocaleLowerCase() === String(body.name).trim().toLocaleLowerCase());
-      if (duplicate) throw new ApiError('هذا التلميذ مسجل مسبقاً في الشعبة نفسها.', 409, null);
-      localResponse = { id: body.id, class_id: String(body.class_id), name: String(body.name).trim(), student_code: body.student_code || null, offline: true };
-    } else if (method === 'POST' && body.action === 'import') {
-      body.rows = (body.rows || []).map((row: any) => ({ ...row, id: row.id || makeOfflineId('st_off_') }));
-      const seen = new Set(allStudents.map((item: any) => String(item.class_id) + '|' + String(item.name).trim().toLocaleLowerCase()));
-      let added = 0;
-      for (const row of body.rows) {
-        const key = String(row.class_id) + '|' + String(row.name).trim().toLocaleLowerCase();
-        if (!seen.has(key)) { seen.add(key); added++; }
-      }
-      localResponse = { added, skipped: body.rows.length - added, invalid: 0, offline: true, queued: true };
-    } else {
-      baseRecord = allStudents.find((item: any) => String(item.id) === String(body.id));
-      if (!baseRecord) throw new ApiError('التلميذ غير موجود في النسخة المحلية.', 404, null);
-      localResponse = method === 'DELETE' ? { ok: true, offline: true, queued: true } : { ...baseRecord, ...body };
-    }
   } else if (path === '/api/auth') {
     const accountResources = resources.filter((item) => item.path === '/api/auth?list=accounts' && Array.isArray(item.data));
     if (!accountResources.length) throw new ApiError('افتح إدارة الحسابات بالإنترنت أولاً حتى تتوفر نسخة محلية.', 0, null);
@@ -225,7 +149,6 @@ async function queueOfflineMutation<T>(path: string, method: string, inputBody: 
   let nextData = cached.data;
   if (['/api/teachers', '/api/classes', '/api/subjects', '/api/settings'].includes(path)) nextData = applyOfflineDataMutation(cached.data, path, method, body, cached.schoolId);
   let nextResources = resources;
-  if (isStudentResource(path)) nextResources = applyStudentResourceMutation(resources, method, body);
   if (path === '/api/auth') nextResources = applyAccountResourceMutation(resources, body);
   if ((path === '/api/teachers' || path === '/api/classes') && method === 'DELETE') nextResources = applyRelatedResourceMutation(nextResources, path, method, body);
   await enqueueOperationWithSnapshot(operation, { accountId, schoolId: cached.schoolId, savedAt: now, data: nextData }, nextResources);
@@ -387,8 +310,6 @@ export async function restoreQueuedLocalChanges(accountId: string): Promise<any 
       } else if (['/api/teachers', '/api/classes', '/api/subjects', '/api/settings'].includes(operation.path)) {
         draft = applyOfflineDataMutation(draft, operation.path, operation.method, operation.body, cached.schoolId);
         if ((operation.path === '/api/teachers' || operation.path === '/api/classes') && operation.method === 'DELETE') resources = applyRelatedResourceMutation(resources, operation.path, operation.method, operation.body);
-      } else if (isStudentResource(operation.path)) {
-        resources = applyStudentResourceMutation(resources, operation.method, operation.body);
       } else if (operation.path === '/api/auth') {
         resources = applyAccountResourceMutation(resources, operation.body);
       }

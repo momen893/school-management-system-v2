@@ -84,11 +84,6 @@ function resolveOfflineRoute(operation) {
   if (path === '/api/classes' && ['POST', 'PUT', 'DELETE'].includes(method)) return { type: 'class', table: T.classes, key: 'id', handler: classesHandler };
   if (path === '/api/subjects' && ['POST', 'PUT', 'DELETE'].includes(method)) return { type: 'subject', table: T.subjects, key: 'key', handler: subjectsHandler };
   if (path === '/api/settings' && method === 'PUT') return { type: 'settings', handler: settingsHandler };
-  if (path === '/api/classes?resource=students' && ['POST', 'PUT', 'DELETE'].includes(method)) {
-    if (method === 'POST' && body.action === 'import') return { type: 'student_import', handler: classesHandler, query: { resource: 'students' } };
-    if (method === 'POST' && body.action === 'create') return { type: 'student', table: 'sm_students', key: 'id', handler: classesHandler, query: { resource: 'students' } };
-    if (method === 'PUT' || method === 'DELETE') return { type: 'student', table: 'sm_students', key: 'id', handler: classesHandler, query: { resource: 'students' } };
-  }
   if (path === '/api/auth' && method === 'PUT' && !body.password) return { type: 'account', table: T.accounts, key: 'id', handler: authHandler };
   return null;
 }
@@ -99,7 +94,6 @@ function projectRecord(type, row) {
     teacher: ['id', 'name', 'subject', 'phone', 'classes'],
     class: ['id', 'grade', 'section', 'name'],
     subject: ['key', 'label', 'color', 'grades'],
-    student: ['id', 'class_id', 'name', 'student_code'],
     account: ['id', 'username', 'full_name', 'role', 'teacher_id', 'active', 'permissions'],
   }[type] || [];
   const result = {};
@@ -118,7 +112,6 @@ function patchMatches(type, current, body) {
     teacher: ['name', 'subject', 'phone', 'classes'],
     class: ['grade', 'section', 'name'],
     subject: ['label', 'color', 'grades'],
-    student: ['name', 'class_id', 'student_code'],
     account: ['full_name', 'role', 'teacher_id', 'active', 'permissions'],
   }[type] || [];
   const desired = {};
@@ -129,7 +122,7 @@ function patchMatches(type, current, body) {
     if (Array.isArray(value)) value = [...value].map(String).sort();
     if (Array.isArray(currentValue)) currentValue = [...currentValue].map(String).sort();
     if (['name', 'full_name', 'label', 'subject'].includes(key) && typeof value === 'string') value = value.trim().replace(/\s+/g, ' ');
-    if (['phone', 'student_code', 'teacher_id'].includes(key) && value === '') value = null;
+    if (['phone', 'teacher_id'].includes(key) && value === '') value = null;
     if (type === 'class' && key === 'name' && !value) value = 'الصف ' + body.grade + ' ' + (body.section === 'A' ? 'ألف' : body.section === 'B' ? 'باء' : body.section);
     if (key === 'permissions' && value && typeof value === 'object') value = Object.fromEntries(Object.keys(value).sort().map((k) => [k, value[k]]));
     if (key === 'permissions' && currentValue && typeof currentValue === 'object') currentValue = Object.fromEntries(Object.keys(currentValue).sort().map((k) => [k, currentValue[k]]));
@@ -156,7 +149,7 @@ async function processGenericOperation(ctx, req, adminToken, operation, route) {
     if (!operation.baseData || keys.some((key) => String(currentSettings[key] ?? '') !== String(operation.baseData[key] ?? ''))) {
       return await finishGenericOperation(ctx, id, 409, { error: 'تغيّرت إعدادات المدرسة على الخادم منذ آخر تحميل. احتفظنا بتعديلاتك محلياً ولم نستبدل إعدادات أحدث.', code: 'OFFLINE_BASE_VERSION_CONFLICT' }, false);
     }
-  } else if (route.type !== 'student_import') {
+  } else {
     const keyValue = String(body[route.key] || '');
     const { data, error } = await supabase.from(route.table).select('*').eq('school_id', ctx.school_id).eq(route.key, keyValue).maybeSingle();
     if (error) throw error;
@@ -218,9 +211,6 @@ async function processOperation(ctx, req, adminToken, operation) {
   if (route.type === 'schedule' && (!classId || !Array.isArray(body.entries) || body.entries.length > 30)) {
     return responseResult(id, 400, { error: 'بيانات الجدول غير مكتملة أو تتجاوز الحد المسموح' }, false);
   }
-  if (route.type === 'student_import' && (!Array.isArray(body.rows) || !body.rows.length || body.rows.length > 2000)) {
-    return responseResult(id, 400, { error: 'قائمة استيراد التلاميذ غير صالحة أو تتجاوز الحد المسموح' }, false);
-  }
   const deviceId = String(operation.deviceId || '').slice(0, 120);
   if (!deviceId) return responseResult(id, 400, { error: 'معرّف الجهاز مفقود' }, false);
 
@@ -262,7 +252,7 @@ async function processOperation(ctx, req, adminToken, operation) {
       device_id: deviceId,
       operation_type: route.type + '.' + String(operation.method).toLowerCase(),
       entity_type: route.type,
-      entity_id: route.type === 'schedule' ? classId : route.type === 'settings' ? ctx.school_id : route.type === 'student_import' ? 'import-batch' : String(body.id || body.key || ''),
+      entity_id: route.type === 'schedule' ? classId : route.type === 'settings' ? ctx.school_id : String(body.id || body.key || ''),
       request_hash: requestHash,
       status: 'processing',
       created_at: new Date().toISOString(),
