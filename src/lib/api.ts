@@ -388,7 +388,7 @@ export async function restoreQueuedLocalChanges(accountId: string): Promise<any 
         draft = applyOfflineDataMutation(draft, operation.path, operation.method, operation.body, cached.schoolId);
         if ((operation.path === '/api/teachers' || operation.path === '/api/classes') && operation.method === 'DELETE') resources = applyRelatedResourceMutation(resources, operation.path, operation.method, operation.body);
       } else if (isStudentResource(operation.path)) {
-        resources = applyStudentResourceMutation(resources, operation.method, operation.body, accountId);
+        resources = applyStudentResourceMutation(resources, operation.method, operation.body);
       } else if (operation.path === '/api/auth') {
         resources = applyAccountResourceMutation(resources, operation.body);
       }
