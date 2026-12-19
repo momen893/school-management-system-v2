@@ -184,7 +184,7 @@ export default function Attendance() {
 
   return <div className="space-y-6">
     <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-      <div><h1 className="text-2xl sm:text-3xl font-bold mb-2">غيابات التلاميذ</h1><p className="text-slate-400">إدارة قوائم التلاميذ وتسجيل الغياب والتقارير اليومية والشهرية.</p></div>
+      <div><h1 className="text-2xl sm:text-3xl font-bold mb-2">إدارة التلاميذ</h1><p className="text-slate-400">إضافة التلاميذ وتنظيم قوائمهم حسب الصف والشعبة.</p></div>
       <div className="flex gap-2 flex-wrap">
         <button onClick={downloadTemplate} className="px-4 py-2 rounded-xl bg-slate-700 hover:bg-slate-600 text-sm">نموذج Excel</button>
         {editable && <button onClick={() => fileRef.current?.click()} disabled={busy} className="btn-primary px-4 py-2 rounded-xl text-white flex items-center gap-2"><Upload size={17}/> استيراد Excel</button>}
@@ -192,7 +192,7 @@ export default function Attendance() {
       </div>
     </div>
     <div className="flex flex-wrap gap-2">
-      {([{id:'students',label:'قائمة التلاميذ',icon:Users},{id:'daily',label:'تسجيل الغياب',icon:ClipboardList},{id:'report',label:'تقارير الغياب',icon:FileSpreadsheet}] as const).map((x) => <button key={x.id} onClick={() => setTab(x.id)} className={'px-4 py-3 rounded-xl flex items-center gap-2 ' + (tab === x.id ? 'bg-emerald-600 text-white' : 'bg-slate-800 text-slate-300')}><x.icon size={18}/>{x.label}</button>)}
+      {([{id:'students',label:'قائمة التلاميذ',icon:Users}] as const).map((x) => <button key={x.id} onClick={() => setTab(x.id)} className={'px-4 py-3 rounded-xl flex items-center gap-2 ' + (tab === x.id ? 'bg-emerald-600 text-white' : 'bg-slate-800 text-slate-300')}><x.icon size={18}/>{x.label}</button>)}
     </div>
     <div className="card card-static rounded-2xl p-4 sm:p-6 space-y-4">
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
