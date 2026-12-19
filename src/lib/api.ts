@@ -426,8 +426,8 @@ export async function restoreQueuedLocalChanges(accountId: string): Promise<any 
       console.warn('Could not replay one queued offline change:', operation.id, error);
     }
   }
+  await Promise.all(resources.filter((resource) => resource.path !== '/api/data').map((resource) => saveResourceSnapshot(accountId, resource.path, resource.data)));
   await saveSnapshot(accountId, draft);
-  await Promise.all(resources.map((resource) => saveResourceSnapshot(accountId, resource.path, resource.data)));
   return draft;
 }
 
