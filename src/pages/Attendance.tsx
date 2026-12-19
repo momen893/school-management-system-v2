@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { ClipboardList, FileSpreadsheet, Plus, Trash2, Users, CalendarDays, Search, Save, Upload } from 'lucide-react';
 import { useData } from '../contexts/DataContext';
 import { useToast } from '../contexts/ToastContext';
+import * as XLSX from 'xlsx';
 import { api } from '../lib/api';
 import type { ClassRow } from '../lib/types';
 
@@ -98,21 +99,10 @@ export default function Attendance() {
     if (!file) return;
     setBusy(true);
     try {
-      const ExcelJS = (await import('exceljs')).default;
-      const workbook = new ExcelJS.Workbook();
-      await workbook.xlsx.load(await file.arrayBuffer());
-      const sheet = workbook.worksheets[0];
-      if (!sheet) throw new Error('ملف Excel لا يحتوي على ورقة عمل');
-      const headers = sheet.getRow(1).values as unknown[];
-      const rows: Record<string, unknown>[] = [];
-      sheet.eachRow((row, rowNumber) => {
-        if (rowNumber === 1) return;
-        const item: Record<string, unknown> = {};
-        headers.forEach((header, index) => {
-          if (index > 0 && header) item[String(header)] = row.getCell(index).text || '';
-        });
-        rows.push(item);
-      });
+      const bytes = await file.arrayBuffer();
+      const workbook = XLSX.read(bytes, { type: 'array' });
+      const sheet = workbook.Sheets[workbook.SheetNames[0]];
+      const rows = XLSX.utils.sheet_to_json<Record<string, unknown>>(sheet, { defval: '' });
       const mapped = rows.map((row) => {
         const studentName = pick(row, ['اسمالتلميذ', 'اسمالطالب', 'الاسم', 'name', 'studentname']);
         const grade = pick(row, ['الصف', 'grade', 'المرحلة']);
@@ -145,18 +135,11 @@ export default function Attendance() {
     catch (e: any) { toast(e.message || 'تعذر حذف التلميذ', 'error'); }
   };
 
-  const downloadTemplate = async () => {
-    const ExcelJS = (await import('exceljs')).default;
-    const workbook = new ExcelJS.Workbook();
-    const sheet = workbook.addWorksheet('التلاميذ');
-    sheet.addRow(['اسم التلميذ', 'الصف', 'الشعبة', 'رقم التلميذ']);
-    sheet.addRow(['أحمد محمد', classes[0]?.grade || 'الأول', 'ألف', '1001']);
-    const buffer = await workbook.xlsx.writeBuffer();
-    const blob = new Blob([buffer as BlobPart], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href = url; link.download = 'نموذج_أسماء_التلاميذ.xlsx'; link.click();
-    URL.revokeObjectURL(url);
+  const downloadTemplate = () => {
+    const sample = [{ 'اسم التلميذ': 'أحمد محمد', 'الصف': classes[0]?.grade || 'الأول', 'الشعبة': 'ألف', 'رقم التلميذ': '1001' }];
+    const ws = XLSX.utils.json_to_sheet(sample);
+    const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, 'التلاميذ');
+    XLSX.writeFile(wb, 'نموذج_أسماء_التلاميذ.xlsx');
   };
 
   return <div className="space-y-6">
