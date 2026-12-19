@@ -45,6 +45,8 @@
     "appId": "iq.schoolmanagement.desktop",
     "productName": "School Management",
     "npmRebuild": false,
+    "electronVersion": "44.12.2",
+    "electronDist": "node_modules/electron/dist",
     "directories": {
       "output": "release"
     },
