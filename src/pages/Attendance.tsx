@@ -83,7 +83,7 @@ export default function Attendance() {
     setLoading(true);
     try {
       const query = mode === 'day' ? `date=${encodeURIComponent(date)}` : `month=${encodeURIComponent(month)}`;
-      const result = await api<{ records: AttendanceRecord[] }>(`/api/attendance?${query}`);
+      const result = await api<{ records: AttendanceRecord[] }>(`/api/teachers?resource=attendance&${query}`);
       setRecords(Array.isArray(result.records) ? result.records : []);
     } catch (error: any) {
       toast(error.message || 'تعذر تحميل سجل الحضور', 'error');
@@ -103,7 +103,7 @@ export default function Attendance() {
     if (!selectedTeacher || !signature) { toast('يرجى كتابة التوقيع أولاً', 'error'); return; }
     setSaving(true);
     try {
-      await api('/api/attendance', { method: 'POST', body: { teacher_id: selectedTeacher, signature_data: signature } });
+      await api('/api/teachers?resource=attendance', { method: 'POST', body: { teacher_id: selectedTeacher, signature_data: signature } });
       toast('تم تسجيل الحضور بنجاح', 'success'); setShowSign(false); setSignature(null); await load();
     } catch (error: any) { toast(error.message || 'تعذر تسجيل الحضور', 'error'); }
     finally { setSaving(false); }
