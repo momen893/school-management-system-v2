@@ -37,7 +37,7 @@ export default async function handler(req, res) {
       }
       const { data, error } = await query.order('signed_at', { ascending: true }).limit(5000);
       if (error) throw error;
-      return res.status(200).json(data || []);
+      return res.status(200).json({ records: data || [] });
     }
 
     if (req.method === 'POST') {

@@ -83,8 +83,8 @@ export default function Attendance() {
     setLoading(true);
     try {
       const query = mode === 'day' ? `date=${encodeURIComponent(date)}` : `month=${encodeURIComponent(month)}`;
-      const result = await api<AttendanceRecord[]>(`/api/attendance?${query}`);
-      setRecords(Array.isArray(result) ? result : []);
+      const result = await api<{ records: AttendanceRecord[] }>(`/api/attendance?${query}`);
+      setRecords(Array.isArray(result.records) ? result.records : []);
     } catch (error: any) {
       toast(error.message || 'تعذر تحميل سجل الحضور', 'error');
       setRecords([]);
