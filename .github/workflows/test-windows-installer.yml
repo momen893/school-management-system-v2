@@ -1,0 +1,66 @@
+name: Test Windows installer runtime
+
+on:
+  workflow_dispatch:
+    inputs:
+      artifact_id:
+        description: GitHub Actions artifact ID to install and test
+        required: true
+        default: "17316667812"
+
+permissions:
+  actions: read
+  contents: read
+
+jobs:
+  install-and-launch:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - name: Download the previously built installer artifact
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          ARTIFACT_ID: ${{ inputs.artifact_id }}
+        run: |
+          $headers = @{
+            Authorization = "Bearer $env:GH_TOKEN"
+            Accept = "application/vnd.github+json"
+            "X-GitHub-Api-Version" = "2022-11-28"
+          }
+          Invoke-WebRequest -Headers $headers -Uri "https://api.github.com/repos/momen893/school-management-system-v2/actions/artifacts/$env:ARTIFACT_ID/zip" -OutFile "$env:RUNNER_TEMP\installer.zip"
+          Expand-Archive "$env:RUNNER_TEMP\installer.zip" "$env:RUNNER_TEMP\installer" -Force
+          $setup = Get-ChildItem "$env:RUNNER_TEMP\installer" -Filter "*.exe" -Recurse | Select-Object -First 1
+          if (-not $setup) { throw "No installer EXE was found in the artifact." }
+          "SETUP_EXE=$($setup.FullName)" | Out-File -FilePath $env:GITHUB_ENV -Append
+
+      - name: Install silently
+        shell: pwsh
+        run: |
+          $p = Start-Process -FilePath $env:SETUP_EXE -ArgumentList "/S" -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw "Installer exited with code $($p.ExitCode)." }
+          Start-Sleep -Seconds 3
+          $app = Get-ChildItem "$env:LOCALAPPDATA\Programs" -Filter "School Management.exe" -Recurse -ErrorAction SilentlyContinue | Select-Object -First 1
+          if (-not $app) { throw "Installer completed but School Management.exe was not found under LocalAppData\Programs." }
+          "APP_EXE=$($app.FullName)" | Out-File -FilePath $env:GITHUB_ENV -Append
+
+      - name: Launch app and verify the live website loads
+        shell: pwsh
+        run: |
+          $app = Start-Process -FilePath $env:APP_EXE -ArgumentList "--remote-debugging-port=9222" -PassThru
+          $deadline = (Get-Date).AddSeconds(75)
+          $target = $null
+          while ((Get-Date) -lt $deadline) {
+            try {
+              $targets = Invoke-RestMethod -Uri "http://127.0.0.1:9222/json" -TimeoutSec 3
+              $target = $targets | Where-Object { $_.type -eq "page" -and $_.url -like "https://school-management-system-v2-black.vercel.app*" } | Select-Object -First 1
+              if ($target) { break }
+            } catch {}
+            if ($app.HasExited) { throw "The desktop app exited before opening its window." }
+            Start-Sleep -Seconds 3
+          }
+          if (-not $target) { throw "The app did not expose a page at the production website within 75 seconds." }
+          Write-Host "APP_TITLE=$($target.title)"
+          Write-Host "APP_URL=$($target.url)"
+          Write-Host "INSTALL_AND_LAUNCH_TEST=PASS"
+          Stop-Process -Id $app.Id -Force -ErrorAction SilentlyContinue
