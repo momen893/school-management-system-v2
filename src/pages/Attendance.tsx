@@ -60,7 +60,7 @@ export default function Attendance() {
   useEffect(() => {
     if (tab !== 'daily' || !classId) return;
     let active = true;
-    api<Payload>('/api/classes?resource=students?class_id=' + encodeURIComponent(classId) + '&date=' + encodeURIComponent(date))
+    api<Payload>('/api/classes?resource=students&class_id=' + encodeURIComponent(classId) + '&date=' + encodeURIComponent(date))
       .then((r) => { if (active) { setStudents(r.students || []); setAbsences(r.absences || []); setAbsentIds((r.absences || []).map((x) => x.student_id)); } })
       .catch((e: any) => toast(e.message || 'تعذر تحميل الغياب', 'error'));
     return () => { active = false; };
@@ -69,7 +69,7 @@ export default function Attendance() {
   useEffect(() => {
     if (tab !== 'report') return;
     let active = true;
-    api<Payload>('/api/classes?resource=students?from=' + encodeURIComponent(from) + '&to=' + encodeURIComponent(to) + (classId ? '&class_id=' + encodeURIComponent(classId) : ''))
+    api<Payload>('/api/classes?resource=students&from=' + encodeURIComponent(from) + '&to=' + encodeURIComponent(to) + (classId ? '&class_id=' + encodeURIComponent(classId) : ''))
       .then((r) => { if (active) { setStudents(r.students || []); setAbsences(r.absences || []); } })
       .catch((e: any) => toast(e.message || 'تعذر تحميل التقرير', 'error'));
     return () => { active = false; };
