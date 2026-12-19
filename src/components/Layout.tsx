@@ -16,6 +16,7 @@ import {
   Layers,
   BookOpen,
   KeyRound,
+  Fingerprint,
 } from 'lucide-react';
 import type { Perm } from '../lib/types';
 import { ROLE_LABELS } from '../lib/constants';
@@ -34,6 +35,7 @@ type NavItem = { to: string; label: string; icon: typeof Users; color: string; e
 const NAV: NavItem[] = [
   { to: '/', label: 'لوحة التحكم', icon: LayoutGrid, color: 'text-emerald-400', end: true, show: () => true },
   { to: '/teachers', label: 'إدارة المدرسين', icon: Users, color: 'text-blue-400', show: (_c, _p, r) => !r },
+  { to: '/attendance', label: 'بصمة حضور المدرسين', icon: Fingerprint, color: 'text-emerald-400', show: (_c, p) => p },
   { to: '/classes', label: 'إدارة الصفوف', icon: Layers, color: 'text-purple-400', show: (_c, _p, r) => !r },
   { to: '/subjects', label: 'إدارة المواد', icon: BookOpen, color: 'text-lime-400', show: (_c, _p, r) => !r },
   { to: '/schedule', label: 'الجدول الدراسي', icon: CalendarDays, color: 'text-amber-400', show: (_c, _p, r) => !r },
