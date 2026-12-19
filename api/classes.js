@@ -42,7 +42,8 @@ export default async function handler(req, res) {
       if (!validate(c, res)) return;
       const { data: dup } = await supabase.from(T.classes).select('id').eq('school_id', sid).eq('grade', c.grade).eq('section', c.section);
       if (dup && dup.length) return res.status(400).json({ error: `الصف ${c.grade} شعبة ${sectionLabel(c.section)} موجود مسبقاً` });
-      const id = `${sid}_${c.grade}_${c.section}_${Date.now().toString(36)}`;
+      const suppliedId = String(req.headers['x-offline-sync'] === '1' ? req.body?.id || '' : '');
+      const id = suppliedId.startsWith(sid + '_off_') && /^[a-zA-Z0-9_-]+$/.test(suppliedId) ? suppliedId : `${sid}_${c.grade}_${c.section}_${Date.now().toString(36)}`;
       const { data, error } = await supabase.from(T.classes).insert({ id, school_id: sid, ...c }).select().single();
       if (error) throw error;
       await logActivity(ctx, `إضافة صف جديد: ${c.name}`, 'class');

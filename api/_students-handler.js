@@ -51,7 +51,9 @@ export async function handleStudents(req, res, ctx) {
         const code = String(body.student_code || '').trim() || null;
         const { data: dup } = await supabase.from('sm_students').select('id').eq('school_id', sid).eq('class_id', class_id).ilike('name', name).limit(1);
         if (dup?.length) return res.status(409).json({ error: 'هذا التلميذ مسجل مسبقاً في الشعبة نفسها' });
-        const { data, error } = await supabase.from('sm_students').insert({ id: makeId(), school_id: sid, class_id, name, student_code: code }).select().single();
+        const suppliedId = String(req.headers['x-offline-sync'] === '1' ? body.id || '' : '');
+        const studentId = /^st_off_[a-z0-9]+$/i.test(suppliedId) ? suppliedId : makeId();
+        const { data, error } = await supabase.from('sm_students').insert({ id: studentId, school_id: sid, class_id, name, student_code: code }).select().single();
         if (error) throw error;
         await logActivity(ctx, 'إضافة تلميذ: ' + name, 'student');
         return res.status(201).json(data);
@@ -81,7 +83,8 @@ export async function handleStudents(req, res, ctx) {
           if (keys.has(key) || (row.student_code && codes.has(row.student_code))) { skipped++; continue; }
           keys.add(key);
           if (row.student_code) codes.add(row.student_code);
-          pending.push({ id: makeId(), school_id: sid, ...row });
+          const suppliedId = String(req.headers['x-offline-sync'] === '1' ? row.id || '' : '');
+          pending.push({ ...row, id: /^st_off_[a-z0-9]+$/i.test(suppliedId) ? suppliedId : makeId(), school_id: sid });
         }
         for (let i = 0; i < pending.length; i += 200) {
           const { error } = await supabase.from('sm_students').insert(pending.slice(i, i + 200));

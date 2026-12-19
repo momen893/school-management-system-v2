@@ -52,7 +52,8 @@ export default async function handler(req, res) {
     if (req.method === 'POST') {
       const t = clean(req.body);
       if (!(await validate(sid, t, res))) return;
-      const id = `t_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+      const suppliedId = String(req.headers['x-offline-sync'] === '1' ? req.body?.id || '' : '');
+      const id = /^t_off_[a-z0-9]+$/i.test(suppliedId) ? suppliedId : `t_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
       const { data, error } = await supabase.from(T.teachers).insert({ id, school_id: sid, ...t }).select().single();
       if (error) throw error;
       await logActivity(ctx, `إضافة مدرس جديد: ${t.name}`, 'teacher');

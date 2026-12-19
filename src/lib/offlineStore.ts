@@ -1,19 +1,22 @@
 import type { AppData } from './types';
 
 const DB_NAME = 'school-management-offline';
-const DB_VERSION = 2;
+const DB_VERSION = 3;
 const SNAPSHOTS = 'snapshots';
 const OPERATIONS = 'operations';
 const PERMITS = 'permits';
+const RESOURCES = 'resources';
 
 export type QueuedOperation = {
   id: string;
   accountId: string;
   schoolId: string;
   deviceId: string;
-  path: '/api/schedule';
-  method: 'POST';
-  body: { action: 'bulk'; class_id: string; entries: Array<{ day: string; period: number; teacher_id: string; subject: string | null }>; base_entries: Array<{ day: string; period: number; teacher_id: string; subject: string | null }> };
+  path: string;
+  method: 'POST' | 'PUT' | 'DELETE';
+  body: any;
+  baseRecord?: any;
+  baseData?: any;
   createdAt: string;
   status: 'pending' | 'syncing' | 'failed';
   attempts: number;
@@ -25,6 +28,14 @@ export type CachedSnapshot = {
   schoolId: string;
   savedAt: string;
   data: AppData;
+};
+
+export type CachedResource = {
+  key: string;
+  accountId: string;
+  path: string;
+  savedAt: string;
+  data: any;
 };
 
 export type OfflinePermit = {
@@ -52,6 +63,10 @@ function openDatabase(): Promise<IDBDatabase> {
         store.createIndex('byStatus', 'status', { unique: false });
       }
       if (!db.objectStoreNames.contains(PERMITS)) db.createObjectStore(PERMITS, { keyPath: 'accountId' });
+      if (!db.objectStoreNames.contains(RESOURCES)) {
+        const resources = db.createObjectStore(RESOURCES, { keyPath: 'key' });
+        resources.createIndex('byAccount', 'accountId', { unique: false });
+      }
     };
     request.onsuccess = () => resolve(request.result);
     request.onerror = () => reject(request.error || new Error('تعذر فتح التخزين المحلي'));
@@ -83,6 +98,64 @@ export async function loadSnapshot(accountId: string): Promise<CachedSnapshot | 
   });
   db.close();
   return result;
+}
+
+export async function saveResourceSnapshot(accountId: string, path: string, data: any): Promise<void> {
+  if (!accountId || !path) return;
+  const db = await openDatabase();
+  await new Promise<void>((resolve, reject) => {
+    const tx = db.transaction(RESOURCES, 'readwrite');
+    tx.objectStore(RESOURCES).put({ key: accountId + '|' + path, accountId, path, savedAt: new Date().toISOString(), data } satisfies CachedResource);
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => reject(tx.error || new Error('تعذر حفظ بيانات القسم محلياً'));
+    tx.onabort = () => reject(tx.error || new Error('تم إلغاء حفظ بيانات القسم محلياً'));
+  });
+  db.close();
+}
+
+export async function loadResourceSnapshot(accountId: string, path: string): Promise<any | null> {
+  if (!accountId || !path) return null;
+  const db = await openDatabase();
+  const result = await new Promise<any | null>((resolve, reject) => {
+    const tx = db.transaction(RESOURCES, 'readonly');
+    const request = tx.objectStore(RESOURCES).get(accountId + '|' + path);
+    request.onsuccess = () => resolve(request.result?.data ?? null);
+    request.onerror = () => reject(request.error || new Error('تعذر قراءة بيانات القسم المحلية'));
+  });
+  db.close();
+  return result;
+}
+
+export async function listResourceSnapshots(accountId: string): Promise<CachedResource[]> {
+  if (!accountId) return [];
+  const db = await openDatabase();
+  const result = await new Promise<CachedResource[]>((resolve, reject) => {
+    const tx = db.transaction(RESOURCES, 'readonly');
+    const request = tx.objectStore(RESOURCES).index('byAccount').getAll(accountId);
+    request.onsuccess = () => resolve((request.result as CachedResource[]) || []);
+    request.onerror = () => reject(request.error || new Error('تعذر قراءة نسخ الأقسام المحلية'));
+  });
+  db.close();
+  return result.sort((a, b) => a.savedAt.localeCompare(b.savedAt));
+}
+
+export async function enqueueOperationWithSnapshot(
+  operation: QueuedOperation,
+  snapshot: CachedSnapshot,
+  resources: CachedResource[] = [],
+): Promise<void> {
+  const db = await openDatabase();
+  await new Promise<void>((resolve, reject) => {
+    const tx = db.transaction([SNAPSHOTS, OPERATIONS, RESOURCES], 'readwrite');
+    tx.objectStore(OPERATIONS).add(operation);
+    tx.objectStore(SNAPSHOTS).put(snapshot);
+    const resourceStore = tx.objectStore(RESOURCES);
+    for (const resource of resources) resourceStore.put(resource);
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => reject(tx.error || new Error('تعذر حفظ التعديل المحلي وطابور المزامنة'));
+    tx.onabort = () => reject(tx.error || new Error('تم إلغاء حفظ التعديل المحلي'));
+  });
+  db.close();
 }
 
 export async function enqueueOperation(operation: QueuedOperation): Promise<void> {
@@ -216,7 +289,7 @@ export function getOfflineDeviceId(): string {
   }
 }
 
-export function applyScheduleChange(data: AppData, method: string, body: any, schoolId: string): AppData {
+export function applyScheduleChange(data: AppData, method: string, body: any, _schoolId: string): AppData {
   let entries = [...(data.entries as any[])];
   const now = new Date().toISOString();
   if (method === 'POST' && body?.action === 'bulk') {
@@ -274,13 +347,77 @@ export function applyScheduleChange(data: AppData, method: string, body: any, sc
   return { ...data, entries } as AppData;
 }
 
+export function applyOfflineDataMutation(data: AppData, path: string, method: string, body: any, _schoolId: string): AppData {
+  const route = path.split('?')[0];
+  const now = new Date().toISOString();
+  if (route === '/api/teachers') {
+    const rows = [...data.teachers];
+    const id = String(body?.id || '');
+    if (method === 'POST') rows.push({ id, name: String(body.name || '').trim(), subject: String(body.subject || ''), phone: body.phone ? String(body.phone) : null, classes: Array.isArray(body.classes) ? body.classes.map(String) : [], created_at: now });
+    else if (method === 'PUT') {
+      const index = rows.findIndex((row) => row.id === id);
+      if (index >= 0) {
+        const previousSubject = rows[index].subject;
+        rows[index] = { ...rows[index], name: String(body.name || '').trim(), subject: String(body.subject || ''), phone: body.phone ? String(body.phone) : null, classes: Array.isArray(body.classes) ? body.classes.map(String) : [] };
+        if (previousSubject !== rows[index].subject) {
+          const newSubject = rows[index].subject;
+          const entries = data.entries.map((entry) => entry.teacher_id === id && entry.subject === previousSubject ? { ...entry, subject: newSubject } : entry);
+          return { ...data, teachers: rows, entries };
+        }
+      }
+    } else if (method === 'DELETE') return { ...data, teachers: rows.filter((row) => row.id !== id), entries: data.entries.filter((entry) => entry.teacher_id !== id) };
+    return { ...data, teachers: rows };
+  }
+  if (route === '/api/classes') {
+    const rows = [...data.classes];
+    const id = String(body?.id || '');
+    const grades = ['الأول', 'الثاني', 'الثالث', 'الرابع', 'الخامس', 'السادس'];
+    const grade = String(body.grade || '');
+    const section = String(body.section || '');
+    const sectionLabel = section === 'A' ? 'ألف' : section === 'B' ? 'باء' : section;
+    const row = { id, grade, section, name: String(body.name || '').trim() || ('الصف ' + grade + ' ' + sectionLabel), grade_order: grades.indexOf(grade) + 1, created_at: now };
+    if (method === 'POST') rows.push(row);
+    else if (method === 'PUT') {
+      const index = rows.findIndex((item) => item.id === id);
+      if (index >= 0) rows[index] = { ...rows[index], grade: row.grade, section: row.section, name: row.name, grade_order: row.grade_order };
+    } else if (method === 'DELETE') {
+      const teachers = data.teachers.map((teacher) => ({ ...teacher, classes: teacher.classes.filter((classId) => classId !== id) }));
+      return { ...data, classes: rows.filter((item) => item.id !== id), teachers, entries: data.entries.filter((entry) => entry.class_id !== id) };
+    }
+    return { ...data, classes: rows };
+  }
+  if (route === '/api/subjects') {
+    const rows = [...data.subjects];
+    const key = String(body?.key || '');
+    if (method === 'POST') rows.push({ key, label: String(body.label || ''), color: String(body.color || '#10b981'), grades: Array.isArray(body.grades) ? body.grades.map(String) : [], sort_order: rows.length + 1 });
+    else if (method === 'PUT') {
+      const index = rows.findIndex((item) => item.key === key);
+      if (index >= 0) rows[index] = { ...rows[index], label: String(body.label || rows[index].label), color: String(body.color || rows[index].color), grades: Array.isArray(body.grades) ? body.grades.map(String) : rows[index].grades };
+    } else if (method === 'DELETE') return { ...data, subjects: rows.filter((item) => item.key !== key) };
+    return { ...data, subjects: rows };
+  }
+  if (route === '/api/settings' && method === 'PUT') {
+    const settings = { ...data.settings };
+    for (const [key, value] of Object.entries(body || {})) if (typeof value === 'string') settings[key] = value;
+    const me = body.school_name ? { ...data.me, school: data.me?.school ? { ...data.me.school, name: String(body.school_name) } : data.me?.school } : data.me;
+    return { ...data, settings, me };
+  }
+  return data;
+}
+
 export async function clearOfflineAccount(accountId: string): Promise<void> {
   if (!accountId) return;
   const db = await openDatabase();
   await new Promise<void>((resolve, reject) => {
-    const tx = db.transaction([SNAPSHOTS, OPERATIONS, PERMITS], 'readwrite');
+    const tx = db.transaction([SNAPSHOTS, OPERATIONS, PERMITS, RESOURCES], 'readwrite');
     tx.objectStore(SNAPSHOTS).delete(accountId);
     tx.objectStore(PERMITS).delete(accountId);
+    const resourceStore = tx.objectStore(RESOURCES);
+    const resourceRequest = resourceStore.index('byAccount').openKeyCursor(IDBKeyRange.only(accountId));
+    resourceRequest.onsuccess = () => {
+      const cursor = resourceRequest.result;
+      if (cursor) { resourceStore.delete(cursor.primaryKey); cursor.continue(); }
+    };
     const store = tx.objectStore(OPERATIONS);
     const request = store.index('byAccount').openKeyCursor(IDBKeyRange.only(accountId));
     request.onsuccess = () => {
