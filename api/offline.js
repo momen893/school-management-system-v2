@@ -286,15 +286,33 @@ async function desktopUpdateHandler(req, res) {
       .download('latest.json');
     if (manifestError || !manifestBlob) return res.status(404).json({ error: 'No desktop update has been published yet.' });
     const manifest = JSON.parse(await manifestBlob.text());
-    if (!manifest || typeof manifest.version !== 'string' || !/^\d+\.\d+\.\d+([-.][0-9A-Za-z.-]+)?$/.test(manifest.version) || typeof manifest.file !== 'string' || !/^releases\/[A-Za-z0-9.-]+\/SchoolManagement-win-x64\.zip$/.test(manifest.file) || !/^[a-f0-9]{64}$/.test(manifest.sha256 || '') || !Number.isSafeInteger(manifest.size) || manifest.size < 1) {
+    const validVersion = typeof manifest?.version === 'string' && /^\\d+\\.\\d+\\.\\d+([-.][0-9A-Za-z.-]+)?$/.test(manifest.version);
+    const validHash = /^[a-f0-9]{64}$/.test(manifest?.sha256 || '');
+    const validSize = Number.isSafeInteger(manifest?.size) && manifest.size > 0;
+    const parts = manifest?.parts;
+    if (!validVersion || !validHash || !validSize || !Array.isArray(parts) || parts.length < 1 || parts.length > 32) {
       return res.status(502).json({ error: 'The update manifest is invalid.' });
     }
-    const { data: signed, error: signedError } = await supabase.storage
-      .from('desktop-updates')
-      .createSignedUrl(manifest.file, 300);
-    if (signedError || !signed?.signedUrl) return res.status(502).json({ error: 'Could not create a secure update download link.' });
+    let totalSize = 0;
+    for (let i = 0; i < parts.length; i += 1) {
+      const part = parts[i];
+      const expectedFile = `releases/${manifest.version}/SchoolManagement-win-x64.part${String(i).padStart(3, '0')}`;
+      if (!part || part.file !== expectedFile || !Number.isSafeInteger(part.size) || part.size < 1 || part.size > 45 * 1024 * 1024) {
+        return res.status(502).json({ error: 'The update manifest contains an invalid package part.' });
+      }
+      totalSize += part.size;
+    }
+    if (totalSize !== manifest.size) return res.status(502).json({ error: 'The update package size does not match its parts.' });
+    const downloads = [];
+    for (const part of parts) {
+      const { data: signed, error: signedError } = await supabase.storage
+        .from('desktop-updates')
+        .createSignedUrl(part.file, 300);
+      if (signedError || !signed?.signedUrl) return res.status(502).json({ error: 'Could not create a secure update download link.' });
+      downloads.push({ download_url: signed.signedUrl, size: part.size });
+    }
     res.setHeader('Cache-Control', 'no-store, private');
-    return res.status(200).json({ version: manifest.version, sha256: manifest.sha256, size: manifest.size, platform: 'windows-x64', download_url: signed.signedUrl });
+    return res.status(200).json({ version: manifest.version, sha256: manifest.sha256, size: manifest.size, platform: 'windows-x64', parts: downloads });
   } catch (error) {
     console.error('desktop update check failed:', error?.message || 'unknown error');
     return res.status(500).json({ error: 'Could not check for desktop updates.' });
