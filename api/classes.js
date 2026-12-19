@@ -1,5 +1,6 @@
 import supabase from './db-client.js';
 import { cors, requireUser, sendError, logActivity, requireAdminWrite, T, GRADES, SECTION_LABELS, sectionLabel } from './_shared.js';
+import { handleStudents } from './_students-handler.js';
 
 function clean(body) {
   const grade = String(body?.grade || '').trim();
@@ -26,6 +27,7 @@ export default async function handler(req, res) {
     const ctx = await requireUser(req, res);
     if (!ctx) return;
     const sid = ctx.school_id;
+    if (req.query?.resource === 'students') return handleStudents(req, res, ctx);
 
     if (req.method === 'GET') {
       const { data, error } = await supabase.from(T.classes).select('*').eq('school_id', sid).order('grade_order').order('section');
