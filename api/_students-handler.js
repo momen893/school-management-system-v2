@@ -1,5 +1,5 @@
 import supabase from './db-client.js';
-import { cors, requireUser, sendError, logActivity, requireAdminWrite, T } from './_shared.js';
+import { sendError, logActivity, requireAdminWrite, T } from './_shared.js';
 
 const cleanName = (v) => String(v || '').trim().replace(/\s+/g, ' ');
 const makeId = () => 'st_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 9);
@@ -12,11 +12,8 @@ async function ownedClassIds(sid, ids) {
   return new Set((data || []).map((x) => String(x.id)));
 }
 
-export default async function handler(req, res) {
-  if (cors(req, res)) return;
+export async function handleStudents(req, res, ctx) {
   try {
-    const ctx = await requireUser(req, res);
-    if (!ctx) return;
     const sid = ctx.school_id;
 
     if (req.method === 'GET') {

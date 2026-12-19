@@ -48,7 +48,7 @@ export default function Attendance() {
 
   const load = async () => {
     try {
-      const result = await api<Payload>('/api/students');
+      const result = await api<Payload>('/api/classes?resource=students');
       setStudents(result.students || []);
     } catch (e: any) { toast(e.message || 'تعذر تحميل سجل التلاميذ', 'error'); }
   };
@@ -60,7 +60,7 @@ export default function Attendance() {
   useEffect(() => {
     if (tab !== 'daily' || !classId) return;
     let active = true;
-    api<Payload>('/api/students?class_id=' + encodeURIComponent(classId) + '&date=' + encodeURIComponent(date))
+    api<Payload>('/api/classes?resource=students?class_id=' + encodeURIComponent(classId) + '&date=' + encodeURIComponent(date))
       .then((r) => { if (active) { setStudents(r.students || []); setAbsences(r.absences || []); setAbsentIds((r.absences || []).map((x) => x.student_id)); } })
       .catch((e: any) => toast(e.message || 'تعذر تحميل الغياب', 'error'));
     return () => { active = false; };
@@ -69,7 +69,7 @@ export default function Attendance() {
   useEffect(() => {
     if (tab !== 'report') return;
     let active = true;
-    api<Payload>('/api/students?from=' + encodeURIComponent(from) + '&to=' + encodeURIComponent(to) + (classId ? '&class_id=' + encodeURIComponent(classId) : ''))
+    api<Payload>('/api/classes?resource=students?from=' + encodeURIComponent(from) + '&to=' + encodeURIComponent(to) + (classId ? '&class_id=' + encodeURIComponent(classId) : ''))
       .then((r) => { if (active) { setStudents(r.students || []); setAbsences(r.absences || []); } })
       .catch((e: any) => toast(e.message || 'تعذر تحميل التقرير', 'error'));
     return () => { active = false; };
@@ -89,7 +89,7 @@ export default function Attendance() {
     if (!selectedClass || !name.trim()) return;
     setBusy(true);
     try {
-      await api('/api/students', { method: 'POST', body: { action: 'create', name, student_code: code, class_id: selectedClass.id } });
+      await api('/api/classes?resource=students', { method: 'POST', body: { action: 'create', name, student_code: code, class_id: selectedClass.id } });
       setName(''); setCode(''); await load(); toast('تمت إضافة التلميذ بنجاح', 'success');
     } catch (e: any) { toast(e.message || 'تعذرت إضافة التلميذ', 'error'); }
     finally { setBusy(false); }
@@ -112,7 +112,7 @@ export default function Attendance() {
         return { name: studentName, class_id: cls?.id || '', student_code: pick(row, ['رقمالتلميذ', 'رقمالطالب', 'الرقم', 'code', 'studentcode']) };
       }).filter((r) => r.name && r.class_id);
       if (!mapped.length) throw new Error('لم أجد بيانات صالحة. تأكد من أعمدة: اسم التلميذ، الصف، الشعبة، ورقم التلميذ الاختياري.');
-      const result = await api<{ added: number; skipped: number; invalid: number }>('/api/students', { method: 'POST', body: { action: 'import', rows: mapped } });
+      const result = await api<{ added: number; skipped: number; invalid: number }>('/api/classes?resource=students', { method: 'POST', body: { action: 'import', rows: mapped } });
       await load();
       toast('تم استيراد ' + result.added + ' تلميذ، وتجاوز ' + result.skipped + ' مكرر', 'success');
     } catch (e: any) { toast(e.message || 'تعذر قراءة ملف Excel', 'error'); }
@@ -123,7 +123,7 @@ export default function Attendance() {
     if (!selectedClass) return;
     setBusy(true);
     try {
-      await api('/api/students', { method: 'POST', body: { action: 'attendance', class_id: selectedClass.id, date, absent_ids: absentIds, reason } });
+      await api('/api/classes?resource=students', { method: 'POST', body: { action: 'attendance', class_id: selectedClass.id, date, absent_ids: absentIds, reason } });
       toast('تم حفظ غيابات ' + absentIds.length + ' تلميذ', 'success');
     } catch (e: any) { toast(e.message || 'تعذر حفظ الغيابات', 'error'); }
     finally { setBusy(false); }
@@ -131,7 +131,7 @@ export default function Attendance() {
 
   const deleteStudent = async (s: Student) => {
     if (!confirm('حذف التلميذ ' + s.name + ' وسجل غياباته؟')) return;
-    try { await api('/api/students', { method: 'DELETE', body: { id: s.id } }); await load(); toast('تم حذف التلميذ', 'success'); }
+    try { await api('/api/classes?resource=students', { method: 'DELETE', body: { id: s.id } }); await load(); toast('تم حذف التلميذ', 'success'); }
     catch (e: any) { toast(e.message || 'تعذر حذف التلميذ', 'error'); }
   };
 
