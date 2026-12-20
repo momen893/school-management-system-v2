@@ -11,7 +11,15 @@ export default async function handler(req, res) {
     const sid = ctx.school_id;
 
     if (req.method === 'GET') {
-      const { data, error } = await supabase.from(T.subjects).select('*').eq('school_id', sid).order('sort_order');
+      let query = supabase.from(T.subjects).select('*').eq('school_id', sid);
+      if (ctx.restrictedTeacher) {
+        const { data: teacher, error: teacherError } = await supabase.from(T.teachers).select('subject')
+          .eq('school_id', sid).eq('id', ctx.account.teacher_id || '__none__').maybeSingle();
+        if (teacherError) throw teacherError;
+        if (!teacher?.subject) return res.status(200).json([]);
+        query = query.eq('key', teacher.subject);
+      }
+      const { data, error } = await query.order('sort_order');
       if (error) throw error;
       return res.status(200).json(data);
     }

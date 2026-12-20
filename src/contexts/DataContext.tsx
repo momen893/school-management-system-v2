@@ -10,6 +10,7 @@ interface DataCtx {
   loading: boolean;
   error: string | null;
   reload: () => Promise<void>;
+  refreshSilent: () => Promise<void>;
   classById: Map<string, ClassRow>;
   teacherById: Map<string, Teacher>;
   subjectByKey: Map<string, Subject>;
@@ -71,6 +72,26 @@ export function DataProvider({ children }: { children: ReactNode }) {
     void reload();
   }, [reload]);
 
+  const refreshSilent = useCallback(async () => {
+    if (!navigator.onLine) return;
+    try {
+      const latest = await api<AppData>('/api/data');
+      if (accountId) await saveSnapshot(accountId, latest);
+      setData(latest);
+      setError(null);
+    } catch (refreshError) {
+      console.warn('Background teacher refresh failed:', refreshError);
+    }
+  }, [accountId]);
+
+  useEffect(() => {
+    if (data.me?.role !== 'teacher') return;
+    const refresh = () => { void refreshSilent(); };
+    const timer = window.setInterval(refresh, 30000);
+    window.addEventListener('focus', refresh);
+    return () => { window.clearInterval(timer); window.removeEventListener('focus', refresh); };
+  }, [data.me?.role, refreshSilent]);
+
   useEffect(() => {
     if (!accountId || !data.me || !navigator.onLine) return;
     void api('/api/classes?resource=students').catch((error) => console.warn('Student roster cache skipped:', error));
@@ -122,6 +143,7 @@ export function DataProvider({ children }: { children: ReactNode }) {
       loading,
       error,
       reload,
+      refreshSilent,
       classById,
       teacherById,
       subjectByKey,
@@ -132,9 +154,9 @@ export function DataProvider({ children }: { children: ReactNode }) {
       me: data.me,
       can: (p) => data.me?.role === 'principal' || (!p.startsWith('manage_') && !!data.me?.perms?.[p]),
       isPrincipal: data.me?.role === 'principal',
-      restrictedTeacher: data.me?.role === 'teacher' && !data.me?.perms?.view_all,
+      restrictedTeacher: data.me?.role === 'teacher',
     };
-  }, [data, loading, error, reload]);
+  }, [data, loading, error, reload, refreshSilent]);
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

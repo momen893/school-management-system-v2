@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import {
   AlertTriangle,
+  Bell,
   CalendarDays,
   Download,
   FileDown,
@@ -16,6 +17,7 @@ import {
   Layers,
   BookOpen,
   KeyRound,
+  Fingerprint,
 } from 'lucide-react';
 import type { Perm } from '../lib/types';
 import { ROLE_LABELS } from '../lib/constants';
@@ -32,13 +34,16 @@ import Spinner from './Spinner';
 
 type NavItem = { to: string; label: string; icon: typeof Users; color: string; end?: boolean; badge?: boolean; show: (can: (p: Perm) => boolean, principal: boolean, restricted: boolean) => boolean };
 const NAV: NavItem[] = [
-  { to: '/', label: 'لوحة التحكم', icon: LayoutGrid, color: 'text-emerald-400', end: true, show: () => true },
+  { to: '/', label: 'لوحة التحكم', icon: LayoutGrid, color: 'text-emerald-400', end: true, show: (_c, _p, r) => !r },
+  { to: '/teacher', label: 'صفحتي وجدولي', icon: CalendarDays, color: 'text-emerald-400', show: (_c, _p, r) => r },
+  { to: '/notifications', label: 'الإشعارات', icon: Bell, color: 'text-sky-400', show: (_c, p, r) => p || r },
   { to: '/teachers', label: 'إدارة المدرسين', icon: Users, color: 'text-blue-400', show: (_c, _p, r) => !r },
+  { to: '/attendance', label: 'بصمة حضور المدرسين', icon: Fingerprint, color: 'text-emerald-400', show: (_c, p) => p },
   { to: '/classes', label: 'إدارة الصفوف', icon: Layers, color: 'text-purple-400', show: (_c, _p, r) => !r },
   { to: '/subjects', label: 'إدارة المواد', icon: BookOpen, color: 'text-lime-400', show: (_c, _p, r) => !r },
   { to: '/schedule', label: 'الجدول الدراسي', icon: CalendarDays, color: 'text-amber-400', show: (_c, _p, r) => !r },
   { to: '/conflicts', label: 'تعارضات المدرسين', icon: AlertTriangle, color: 'text-red-400', badge: true, show: (c) => c('manage_schedule') || c('view_all') },
-  { to: '/export', label: 'تصدير وطباعة PDF', icon: FileDown, color: 'text-cyan-400', show: (c) => c('export') },
+  { to: '/export', label: 'تصدير وطباعة PDF', icon: FileDown, color: 'text-cyan-400', show: (c, _p, r) => !r && c('export') },
   { to: '/accounts', label: 'الحسابات والصلاحيات', icon: KeyRound, color: 'text-pink-400', show: (_c, p) => p },
   { to: '/settings', label: 'الإعدادات والنسخ الاحتياطي', icon: Settings, color: 'text-slate-300', show: (c) => c('manage_settings') || c('backup') },
 ];
@@ -122,7 +127,7 @@ export default function Layout() {
         <header className="sticky top-0 z-40 bg-slate-900/80 backdrop-blur-lg border-b border-slate-700/50">
           <div className="flex items-center justify-between px-4 lg:px-8 py-4 gap-3">
             <button onClick={() => setOpen((o) => !o)} className="mobile-menu-btn p-2 rounded-lg hover:bg-slate-700" type="button" aria-label="فتح القائمة"><Menu className="w-6 h-6" /></button>
-            <div className="flex-1 max-w-md"><div className="relative"><input type="text" value={q} onChange={(e) => onSearch(e.target.value)} className="form-input pl-10" placeholder="بحث سريع عن مدرس أو مادة..." /><Search className="absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 text-slate-400" /></div></div>
+            {!restrictedTeacher && <div className="flex-1 max-w-md"><div className="relative"><input type="text" value={q} onChange={(e) => onSearch(e.target.value)} className="form-input pl-10" placeholder="بحث سريع عن مدرس أو مادة..." /><Search className="absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 text-slate-400" /></div></div>}
             <div className="flex items-center gap-4">
               <span className="hidden sm:inline badge badge-success max-w-[220px] truncate">{schoolName}</span>
               {isPrincipal && (adminUntil ? (

@@ -109,10 +109,18 @@ function cleanPerms(input, role) {
   const base = DEFAULT_PERMS[role] || {};
   const out = {};
   for (const p of PERMS) out[p] = input && typeof input === 'object' && p in input ? !!input[p] : !!base[p];
+  if (role === 'teacher') for (const p of PERMS) out[p] = false;
   return out;
 }
 async function usernameTaken(username) {
   const { data } = await supabase.from(T.accounts).select('id').eq('username', username).maybeSingle();
+  return !!data;
+}
+async function teacherAccountTaken(sid, teacherId, excludeId = null) {
+  let query = supabase.from(T.accounts).select('id').eq('school_id', sid).eq('role', 'teacher').eq('teacher_id', teacherId);
+  if (excludeId) query = query.neq('id', excludeId);
+  const { data, error } = await query.maybeSingle();
+  if (error) throw error;
   return !!data;
 }
 /** Creates a Supabase Auth user — the password is hashed (bcrypt) by Supabase Auth, never stored by us. */
@@ -221,6 +229,7 @@ export default async function handler(req, res) {
         if (!teacher_id) return res.status(400).json({ error: 'اختر المدرس المرتبط بهذا الحساب', field: 'teacher_id' });
         const { data: t } = await supabase.from(T.teachers).select('id').eq('school_id', sid).eq('id', teacher_id).maybeSingle();
         if (!t) return res.status(400).json({ error: 'المدرس غير موجود في مدرستك', field: 'teacher_id' });
+        if (await teacherAccountTaken(sid, teacher_id)) return res.status(409).json({ error: 'هذا المدرس لديه حساب دخول مسبقاً' });
       } else teacher_id = null;
       if (await usernameTaken(username)) return res.status(400).json({ error: 'اسم المستخدم مستخدم مسبقاً', field: 'username' });
       const user = await createAuthUser(username, password, full_name);
@@ -258,6 +267,7 @@ export default async function handler(req, res) {
             if (!tid) return res.status(400).json({ error: 'اختر المدرس المرتبط بهذا الحساب', field: 'teacher_id' });
             const { data: t } = await supabase.from(T.teachers).select('id').eq('school_id', sid).eq('id', tid).maybeSingle();
             if (!t) return res.status(400).json({ error: 'المدرس غير موجود في مدرستك', field: 'teacher_id' });
+            if (await teacherAccountTaken(sid, tid, acc.id)) return res.status(409).json({ error: 'هذا المدرس لديه حساب دخول آخر' });
           } else tid = null;
           patch.teacher_id = tid;
         }
@@ -294,6 +304,7 @@ export default async function handler(req, res) {
     res.status(405).json({ error: 'Method not allowed' });
   } catch (err) {
     if (err?.status === 400) return res.status(400).json({ error: err.message });
+    if (err?.code === '23505') return res.status(409).json({ error: 'اسم المستخدم أو ربط المدرس مستخدم مسبقاً' });
     sendError(res, err);
   }
 }

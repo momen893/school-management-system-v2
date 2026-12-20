@@ -13,7 +13,7 @@ export default async function handler(req, res) {
       const { data, error } = await supabase.from(T.settings).select('*').eq('school_id', sid);
       if (error) throw error;
       const obj = {};
-      for (const s of data) if (!s.key.startsWith('admin_code')) obj[s.key] = s.value;
+      for (const s of data) if (!s.key.startsWith('admin_code') && (!ctx.restrictedTeacher || ALLOWED.includes(s.key))) obj[s.key] = s.value;
       return res.status(200).json(obj);
     }
     if (req.method === 'PUT') {

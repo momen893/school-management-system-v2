@@ -1,6 +1,7 @@
 import supabase from './db-client.js';
 import { cors, requireUser, sendError, logActivity, deny, requireAdminWrite, T, DAYS, PERIOD_COUNT, classFullLabel } from './_shared.js';
 import { checkProposed, describePairs, detectConflicts } from './_conflicts.js';
+import { notifyTeachersOfScheduleChange } from './_notifications.js';
 
 async function loadContext(sid) {
   const [entries, classes, teachers, subjects] = await Promise.all([
@@ -172,6 +173,19 @@ export default async function handler(req, res) {
         return res.status(409).json({ error: 'تم رفض الحفظ: ظهر تعارض أثناء الحفظ (تعديل متزامن). أُعيد الجدول السابق.', conflicts });
       }
       await logActivity(user, `تحديث الجدول الأسبوعي لـ ${classFullLabel(cls)} (${rows.length} حصة)`, 'schedule');
+      try {
+        const oldBySlot = new Map(old.map((entry) => [`${entry.day}|${entry.period}`, entry]));
+        const newBySlot = new Map(proposed.map((entry) => [`${entry.day}|${entry.period}`, entry]));
+        const changedTeacherIds = new Set();
+        for (const slot of new Set([...oldBySlot.keys(), ...newBySlot.keys()])) {
+          const before = oldBySlot.get(slot);
+          const after = newBySlot.get(slot);
+          if (before && after && before.teacher_id === after.teacher_id && String(before.subject || '') === String(after.subject || '')) continue;
+          if (before?.teacher_id) changedTeacherIds.add(before.teacher_id);
+          if (after?.teacher_id) changedTeacherIds.add(after.teacher_id);
+        }
+        await notifyTeachersOfScheduleChange(sid, user.account.id, [...changedTeacherIds], 'تم تحديث حصصك ضمن جدول ' + classFullLabel(cls) + '. افتح حسابك لمراجعة جدولك.');
+      } catch (noticeError) { console.error('Schedule notification failed:', noticeError); }
       return res.status(200).json({ ok: true, count: rows.length });
     }
 
@@ -213,6 +227,13 @@ export default async function handler(req, res) {
         `${current ? (moved ? 'نقل' : 'تعديل') : 'إضافة'} حصة: ${teacher.name} في ${classFullLabel(cls)} – ${row.day} الحصة ${row.period}`,
         'schedule',
       );
+      try {
+        const previous = current || slotOwner;
+        const changed = !previous || previous.class_id !== row.class_id || previous.teacher_id !== row.teacher_id || previous.day !== row.day || Number(previous.period) !== row.period || String(previous.subject || '') !== String(row.subject || '');
+        if (changed) {
+          await notifyTeachersOfScheduleChange(sid, user.account.id, [previous?.teacher_id, row.teacher_id], 'تم تعديل حصة تخص جدولك في ' + classFullLabel(cls) + ' يوم ' + row.day + '، الحصة ' + row.period + '. افتح حسابك لمراجعة الجدول.');
+        }
+      } catch (noticeError) { console.error('Schedule notification failed:', noticeError); }
       return res.status(current ? 200 : 201).json(saved);
     }
 
@@ -228,6 +249,9 @@ export default async function handler(req, res) {
         supabase.from(T.teachers).select('name').eq('school_id', sid).eq('id', before.teacher_id).maybeSingle(),
       ]);
       await logActivity(user, `حذف حصة ${t?.name || ''} من ${classFullLabel(cls)} – ${before.day} الحصة ${before.period}`, 'schedule');
+      try {
+        await notifyTeachersOfScheduleChange(sid, user.account.id, [before.teacher_id], 'تم حذف حصة من جدولك في ' + classFullLabel(cls) + ' يوم ' + before.day + '، الحصة ' + before.period + '.');
+      } catch (noticeError) { console.error('Schedule notification failed:', noticeError); }
       return res.status(200).json({ ok: true });
     }
 
