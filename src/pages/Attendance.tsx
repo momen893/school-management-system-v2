@@ -92,7 +92,7 @@ export default function Attendance() {
       const query = mode === 'day' ? `date=${encodeURIComponent(date)}` : `month=${encodeURIComponent(month)}`;
       const [result, employeeResult] = await Promise.all([
         api<{ records: AttendanceRecord[] }>(`/api/teachers?resource=attendance&${query}`),
-        api<{ employees: Employee[]; records: EmployeeAttendanceRecord[] }>(`/api/employees?${query}`),
+        api<{ employees: Employee[]; records: EmployeeAttendanceRecord[] }>(`/api/teachers?resource=employees&${query}`),
       ]);
       setRecords(Array.isArray(result.records) ? result.records : []);
       setEmployees(Array.isArray(employeeResult.employees) ? employeeResult.employees : []);
@@ -117,7 +117,7 @@ export default function Attendance() {
     if (!selectedTeacher || !signature) { toast('يرجى كتابة التوقيع أولاً', 'error'); return; }
     setSaving(true);
     try {
-      if (selectedIsEmployee) await api('/api/employees', { method: 'POST', body: { employee_id: selectedTeacher, signature_data: signature } });
+      if (selectedIsEmployee) await api('/api/teachers?resource=employees', { method: 'POST', body: { employee_id: selectedTeacher, signature_data: signature } });
       else await api('/api/teachers?resource=attendance', { method: 'POST', body: { teacher_id: selectedTeacher, signature_data: signature } });
       toast('تم تسجيل الحضور بنجاح', 'success'); setShowSign(false); setSignature(null); await load();
     } catch (error: any) { toast(error.message || 'تعذر تسجيل الحضور', 'error'); }
@@ -128,7 +128,7 @@ export default function Attendance() {
     const name = employeeName.trim();
     if (name.length < 2) { toast('اكتب اسم الموظف بشكل صحيح', 'error'); return; }
     setAddingEmployee(true);
-    try { await api('/api/employees', { method: 'POST', body: { action: 'add', name } }); setEmployeeName(''); toast('تمت إضافة الموظف', 'success'); await load(); }
+    try { await api('/api/teachers?resource=employees', { method: 'POST', body: { action: 'add', name } }); setEmployeeName(''); toast('تمت إضافة الموظف', 'success'); await load(); }
     catch (error: any) { toast(error.message || 'تعذرت إضافة الموظف', 'error'); }
     finally { setAddingEmployee(false); }
   };
