@@ -69,7 +69,8 @@ export default async function handler(req, res) {
       if (used) {
         return res.status(400).json({ error: `لا يمكن حذف المادة لأنها مرتبطة بـ ${used} حصة في الجداول. احذف هذه الحصص أو غيّر مادتها أولاً.` });
       }
-      const { count: teachersUsing } = await supabase.from(T.teachers).select('id', { count: 'exact', head: true }).eq('school_id', sid).eq('subject', key);
+      const { count: teachersUsing, error: assignmentCountError } = await supabase.from(T.teacherSubjects).select('teacher_id', { count: 'exact', head: true }).eq('school_id', sid).eq('subject_key', key);
+      if (assignmentCountError) throw assignmentCountError;
       if (teachersUsing) {
         return res.status(400).json({ error: `لا يمكن حذف المادة لأنها مادة ${teachersUsing} مدرس. غيّر مادة المدرسين أولاً.` });
       }
