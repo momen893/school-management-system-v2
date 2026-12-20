@@ -28,6 +28,10 @@ async function validate(sid, t, res) {
     return false;
   }
   const keys = [...new Set(t.assignments.map((a) => a.subject))];
+  if (keys.length !== t.assignments.length) {
+    res.status(400).json({ error: 'لا تكرر المادة نفسها؛ اجمع صفوفها ضمن توزيع واحد', field: 'assignments' });
+    return false;
+  }
   const [{ data: subjects, error: subjectError }, { data: classes, error: classError }] = await Promise.all([
     supabase.from(T.subjects).select('key,grades').eq('school_id', sid).in('key', keys),
     supabase.from(T.classes).select('id,grade').eq('school_id', sid),

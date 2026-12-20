@@ -29,6 +29,7 @@ export default function TeacherModal({ open, teacher, onClose }: { open: boolean
 
   const updateAssignment = (index: number, patch: Partial<TeacherAssignment>) =>
     setAssignments((items) => items.map((item, i) => i === index ? { ...item, ...patch } : item));
+  const gradesForSubject = (key: string) => data.subjects.find((item) => item.key === key)?.grades || [];
   const toggleClass = (index: number, id: string) => setAssignments((items) => items.map((item, i) => i !== index ? item : {
     ...item, classes: item.classes.includes(id) ? item.classes.filter((x) => x !== id) : [...item.classes, id],
   }));
@@ -92,14 +93,14 @@ export default function TeacherModal({ open, teacher, onClose }: { open: boolean
                 <label className="text-sm text-slate-300 flex-1" htmlFor={`t-subject-${index}`}>المادة {index + 1} *</label>
                 {assignments.length > 1 && <button type="button" onClick={() => setAssignments((items) => items.filter((_, i) => i !== index))} className="p-2 rounded-lg hover:bg-red-500/10 text-red-300" aria-label="حذف توزيع المادة"><Trash2 className="w-4 h-4" /></button>}
               </div>
-              <select id={`t-subject-${index}`} className="form-input form-select" value={assignment.subject} onChange={(e) => updateAssignment(index, { subject: e.target.value })}>
+              <select id={`t-subject-${index}`} className="form-input form-select" value={assignment.subject} onChange={(e) => { const nextSubject = e.target.value; const allowedGrades = gradesForSubject(nextSubject); const allowedClassIds = new Set(data.classes.filter((item) => !allowedGrades.length || allowedGrades.includes(item.grade)).map((item) => item.id)); updateAssignment(index, { subject: nextSubject, classes: assignment.classes.filter((id) => allowedClassIds.has(id)) }); }}>
                 <option value="">اختر المادة</option>
                 {data.subjects.map((s) => <option key={s.key} value={s.key}>{s.label}</option>)}
               </select>
               <div>
                 <div className="flex items-center justify-between mb-2"><span className="text-sm text-slate-300">الصفوف والشُعب لهذه المادة</span><span className="text-xs text-slate-400">{assignment.classes.length} محددة</span></div>
                 <div className="space-y-3 max-h-52 overflow-y-auto pl-1">
-                  {GRADES.filter((g) => data.classes.some((c) => c.grade === g)).map((g) => (
+                  {GRADES.filter((g) => data.classes.some((c) => c.grade === g) && (!gradesForSubject(assignment.subject).length || gradesForSubject(assignment.subject).includes(g))).map((g) => (
                     <div key={g}>
                       <p className="text-xs text-slate-400 mb-1.5">الصف {g}</p>
                       <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
