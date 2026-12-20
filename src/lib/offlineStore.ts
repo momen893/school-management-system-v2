@@ -1,4 +1,4 @@
-import type { AppData } from './types';
+import type { AppData, TeacherAssignment } from './types';
 
 const DB_NAME = 'school-management-offline';
 const DB_VERSION = 3;
@@ -360,9 +360,9 @@ export function applyOfflineDataMutation(data: AppData, path: string, method: st
     const id = String(body?.id || '');
     const assignments = Array.isArray(body?.assignments) && body.assignments.length
       ? body.assignments.map((item: any) => ({ subject: String(item.subject || ''), classes: Array.isArray(item.classes) ? [...new Set(item.classes.map(String))] : [] })).filter((item: any) => item.subject)
-      : [{ subject: String(body?.subject || ''), classes: Array.isArray(body?.classes) ? body.classes.map(String) : [] }];
+      : [{ subject: String(body?.subject || ''), classes: Array.isArray(body?.classes) ? body.classes.map((classId: unknown) => String(classId)) as string[] : [] }];
     const primary = assignments[0] || { subject: String(body?.subject || ''), classes: [] };
-    const allClasses = [...new Set(assignments.flatMap((item: any) => item.classes))];
+    const allClasses: string[] = Array.from(new Set<string>(assignments.flatMap((item: TeacherAssignment) => item.classes)));
     const teacherPatch = { name: String(body.name || '').trim(), subject: primary.subject, phone: body.phone ? String(body.phone) : null, classes: allClasses, assignments };
     if (method === 'POST') rows.push({ id, ...teacherPatch, created_at: now });
     else if (method === 'PUT') {
