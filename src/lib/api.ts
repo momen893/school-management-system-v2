@@ -184,7 +184,7 @@ async function queueOfflineScheduleWrite<T>(accountId: string, method: string, b
       ? teacher.assignments
       : [{ subject: teacher.subject, classes: teacher.classes || [] }];
     const available = assignments.filter((item: any) => !item.classes?.length || item.classes.includes(classId));
-    return available.length === 1 ? available[0].subject : assignments.length === 1 ? assignments[0].subject : null;
+    return available.length === 1 ? available[0].subject : null;
   };
   const normalize = (rows: any[], classId: string) => rows.map((entry: any) => ({
     day: String(entry.day), period: Number(entry.period), teacher_id: String(entry.teacher_id), subject: entry.subject || fallbackSubject(String(entry.teacher_id), classId),
