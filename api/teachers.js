@@ -3,11 +3,18 @@ import { cors, requireUser, sendError, logActivity, requireAdminWrite, T } from 
 import { sendNotificationPush, notifyTeachersOfScheduleChange } from './_notifications.js';
 
 function clean(body) {
+  const raw = Array.isArray(body?.assignments) ? body.assignments : [{ subject: body?.subject, classes: body?.classes }];
+  const assignments = raw.map((item) => ({
+    subject: String(item?.subject || item?.key || '').trim(),
+    classes: Array.isArray(item?.classes) ? [...new Set(item.classes.map(String))] : [],
+  })).filter((item) => item.subject);
+  const primary = assignments[0] || { subject: String(body?.subject || '').trim(), classes: Array.isArray(body?.classes) ? body.classes.map(String) : [] };
   return {
     name: String(body?.name || '').trim(),
-    subject: String(body?.subject || '').trim(),
+    subject: primary.subject,
     phone: body?.phone ? String(body.phone).trim() : null,
-    classes: Array.isArray(body?.classes) ? [...new Set(body.classes.map(String))] : [],
+    classes: primary.classes,
+    assignments,
   };
 }
 
@@ -16,23 +23,69 @@ async function validate(sid, t, res) {
     res.status(400).json({ error: 'اسم المدرس مطلوب (3 أحرف على الأقل)', field: 'name' });
     return false;
   }
-  if (!t.subject) {
-    res.status(400).json({ error: 'يرجى اختيار المادة', field: 'subject' });
+  if (!t.assignments.length) {
+    res.status(400).json({ error: 'أضف مادة واحدة على الأقل للمدرس', field: 'assignments' });
     return false;
   }
-  const { data: subj } = await supabase.from(T.subjects).select('key').eq('school_id', sid).eq('key', t.subject).maybeSingle();
-  if (!subj) {
-    res.status(400).json({ error: 'المادة المختارة غير موجودة في مدرستك', field: 'subject' });
+  const keys = [...new Set(t.assignments.map((a) => a.subject))];
+  if (keys.length !== t.assignments.length) {
+    res.status(400).json({ error: 'لا تكرر المادة نفسها؛ اجمع صفوفها ضمن توزيع واحد', field: 'assignments' });
     return false;
   }
-  if (t.classes.length) {
-    const { data: cls } = await supabase.from(T.classes).select('id').eq('school_id', sid).in('id', t.classes);
-    const valid = new Set((cls || []).map((c) => c.id));
-    t.classes = t.classes.filter((c) => valid.has(c));
+  const [{ data: subjects, error: subjectError }, { data: classes, error: classError }] = await Promise.all([
+    supabase.from(T.subjects).select('key,grades').eq('school_id', sid).in('key', keys),
+    supabase.from(T.classes).select('id,grade').eq('school_id', sid),
+  ]);
+  if (subjectError) throw subjectError;
+  if (classError) throw classError;
+  const subjectMap = new Map((subjects || []).map((s) => [s.key, s]));
+  const classMap = new Map((classes || []).map((c) => [c.id, c]));
+  for (const assignment of t.assignments) {
+    const subject = subjectMap.get(assignment.subject);
+    if (!subject) {
+      res.status(400).json({ error: 'إحدى المواد المختارة غير موجودة في مدرستك', field: 'assignments' });
+      return false;
+    }
+    const invalid = assignment.classes.filter((id) => !classMap.has(id) || (Array.isArray(subject.grades) && subject.grades.length && !subject.grades.includes(classMap.get(id)?.grade)));
+    if (invalid.length) {
+      res.status(400).json({ error: 'تأكد أن الصفوف والشُعب المحددة تتبع المادة المختارة', field: 'assignments' });
+      return false;
+    }
+    assignment.classes = [...new Set(assignment.classes)];
   }
+  t.subject = t.assignments[0].subject;
+  t.classes = t.assignments[0].classes;
   return true;
 }
 
+async function readAssignments(sid, teacherIds) {
+  if (!teacherIds.length) return [];
+  const { data, error } = await supabase.from(T.teacherSubjects).select('teacher_id,subject_key,classes')
+    .eq('school_id', sid).in('teacher_id', teacherIds);
+  if (error) throw error;
+  return data || [];
+}
+
+async function saveAssignments(sid, teacherId, assignments) {
+  const rows = assignments.map((item) => ({
+    school_id: sid, teacher_id: teacherId, subject_key: item.subject, classes: item.classes,
+  }));
+  const { error: upsertError } = await supabase.from(T.teacherSubjects).upsert(rows, {
+    onConflict: 'school_id,teacher_id,subject_key',
+  });
+  if (upsertError) throw upsertError;
+  const keep = rows.map((row) => row.subject_key);
+  const { data: existing, error: readError } = await supabase.from(T.teacherSubjects)
+    .select('subject_key').eq('school_id', sid).eq('teacher_id', teacherId);
+  if (readError) throw readError;
+  for (const row of existing || []) {
+    if (!keep.includes(row.subject_key)) {
+      const { error } = await supabase.from(T.teacherSubjects).delete()
+        .eq('school_id', sid).eq('teacher_id', teacherId).eq('subject_key', row.subject_key);
+      if (error) throw error;
+    }
+  }
+}
 function baghdadToday() {
   return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Baghdad', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
 }
@@ -220,7 +273,18 @@ export default async function handler(req, res) {
       if (ctx.restrictedTeacher) q = q.eq('id', ctx.account.teacher_id || '__none__');
       const { data, error } = await q;
       if (error) throw error;
-      return res.status(200).json(data);
+      const rows = data || [];
+      const assignments = await readAssignments(sid, rows.map((row) => row.id));
+      const grouped = new Map();
+      for (const row of assignments) {
+        const list = grouped.get(row.teacher_id) || [];
+        list.push({ subject: row.subject_key, classes: Array.isArray(row.classes) ? row.classes : [] });
+        grouped.set(row.teacher_id, list);
+      }
+      return res.status(200).json(rows.map((row) => {
+        const own = grouped.get(row.id) || [{ subject: row.subject, classes: Array.isArray(row.classes) ? row.classes : [] }];
+        return { ...row, assignments: own, classes: [...new Set(own.flatMap((item) => item.classes))], subject: own[0]?.subject || row.subject };
+      }));
     }
 
     if (!(await requireAdminWrite(ctx, req, res))) return;
@@ -230,10 +294,17 @@ export default async function handler(req, res) {
       if (!(await validate(sid, t, res))) return;
       const suppliedId = String(req.headers['x-offline-sync'] === '1' ? req.body?.id || '' : '');
       const id = /^t_off_[a-z0-9]+$/i.test(suppliedId) ? suppliedId : `t_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
-      const { data, error } = await supabase.from(T.teachers).insert({ id, school_id: sid, ...t }).select().single();
+      const { assignments, ...legacy } = t;
+      const { data, error } = await supabase.from(T.teachers).insert({ id, school_id: sid, ...legacy }).select().single();
       if (error) throw error;
+      try {
+        await saveAssignments(sid, id, assignments);
+      } catch (assignmentError) {
+        await supabase.from(T.teachers).delete().eq('school_id', sid).eq('id', id);
+        throw assignmentError;
+      }
       await logActivity(ctx, `إضافة مدرس جديد: ${t.name}`, 'teacher');
-      return res.status(201).json(data);
+      return res.status(201).json({ ...data, assignments, classes: [...new Set(assignments.flatMap((item) => item.classes))] });
     }
 
     if (req.method === 'PUT') {
@@ -243,19 +314,30 @@ export default async function handler(req, res) {
       if (!(await validate(sid, t, res))) return;
       const { data: before } = await supabase.from(T.teachers).select('*').eq('school_id', sid).eq('id', id).maybeSingle();
       if (!before) return res.status(404).json({ error: 'المدرس غير موجود' });
-      const { data, error } = await supabase.from(T.teachers).update(t).eq('school_id', sid).eq('id', id).select().single();
-      if (error) throw error;
-      if (before.subject !== t.subject) {
-        await supabase.from(T.entries).update({ subject: t.subject }).eq('school_id', sid).eq('teacher_id', id).eq('subject', before.subject);
+      const { data: scheduledEntries, error: scheduledError } = await supabase.from(T.entries)
+        .select('subject,class_id').eq('school_id', sid).eq('teacher_id', id);
+      if (scheduledError) throw scheduledError;
+      for (const entry of scheduledEntries || []) {
+        const assignment = t.assignments.find((item) => item.subject === entry.subject);
+        if (!assignment || (assignment.classes.length && !assignment.classes.includes(entry.class_id))) {
+          return res.status(409).json({
+            error: 'لا يمكن حذف مادة أو رفع إسناد صف عنها وهي مستخدمة في الجدول. غيّر حصص هذه المادة أولاً ثم عدّل توزيع المدرس.',
+            field: 'assignments',
+          });
+        }
       }
+      const { assignments, ...legacy } = t;
+      const { data, error } = await supabase.from(T.teachers).update(legacy).eq('school_id', sid).eq('id', id).select().single();
+      if (error) throw error;
+      await saveAssignments(sid, id, assignments);
       await logActivity(ctx, `تعديل بيانات المدرس: ${t.name}`, 'teacher');
-      const profileChanged = before.name !== t.name || before.subject !== t.subject || String(before.phone || '') !== String(t.phone || '') || JSON.stringify(before.classes || []) !== JSON.stringify(t.classes || []);
+      const profileChanged = before.name !== t.name || String(before.phone || '') !== String(t.phone || '') || JSON.stringify(before.classes || []) !== JSON.stringify(t.classes || []) || before.subject !== t.subject;
       if (profileChanged) {
         try {
           await notifyTeachersOfScheduleChange(sid, ctx.account.id, [id], 'قام مدير المدرسة بتحديث بياناتك الدراسية. افتح حسابك للاطلاع على المعلومات المحدّثة.');
         } catch (noticeError) { console.error('Teacher profile notification failed:', noticeError); }
       }
-      return res.status(200).json(data);
+      return res.status(200).json({ ...data, assignments, classes: [...new Set(assignments.flatMap((item) => item.classes))] });
     }
 
     if (req.method === 'DELETE') {

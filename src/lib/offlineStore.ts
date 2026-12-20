@@ -358,18 +358,16 @@ export function applyOfflineDataMutation(data: AppData, path: string, method: st
   if (route === '/api/teachers') {
     const rows = [...data.teachers];
     const id = String(body?.id || '');
-    if (method === 'POST') rows.push({ id, name: String(body.name || '').trim(), subject: String(body.subject || ''), phone: body.phone ? String(body.phone) : null, classes: Array.isArray(body.classes) ? body.classes.map(String) : [], created_at: now });
+    const assignments = Array.isArray(body?.assignments) && body.assignments.length
+      ? body.assignments.map((item: any) => ({ subject: String(item.subject || ''), classes: Array.isArray(item.classes) ? [...new Set(item.classes.map(String))] : [] })).filter((item: any) => item.subject)
+      : [{ subject: String(body?.subject || ''), classes: Array.isArray(body?.classes) ? body.classes.map(String) : [] }];
+    const primary = assignments[0] || { subject: String(body?.subject || ''), classes: [] };
+    const allClasses = [...new Set(assignments.flatMap((item: any) => item.classes))];
+    const teacherPatch = { name: String(body.name || '').trim(), subject: primary.subject, phone: body.phone ? String(body.phone) : null, classes: allClasses, assignments };
+    if (method === 'POST') rows.push({ id, ...teacherPatch, created_at: now });
     else if (method === 'PUT') {
       const index = rows.findIndex((row) => row.id === id);
-      if (index >= 0) {
-        const previousSubject = rows[index].subject;
-        rows[index] = { ...rows[index], name: String(body.name || '').trim(), subject: String(body.subject || ''), phone: body.phone ? String(body.phone) : null, classes: Array.isArray(body.classes) ? body.classes.map(String) : [] };
-        if (previousSubject !== rows[index].subject) {
-          const newSubject = rows[index].subject;
-          const entries = data.entries.map((entry) => entry.teacher_id === id && entry.subject === previousSubject ? { ...entry, subject: newSubject } : entry);
-          return { ...data, teachers: rows, entries };
-        }
-      }
+      if (index >= 0) rows[index] = { ...rows[index], ...teacherPatch };
     } else if (method === 'DELETE') {
       const me = data.me?.teacher_id === id ? { ...data.me, teacher_id: null } : data.me;
       return { ...data, me, teachers: rows.filter((row) => row.id !== id), entries: data.entries.filter((entry) => entry.teacher_id !== id) };
@@ -389,7 +387,7 @@ export function applyOfflineDataMutation(data: AppData, path: string, method: st
       const index = rows.findIndex((item) => item.id === id);
       if (index >= 0) rows[index] = { ...rows[index], grade: row.grade, section: row.section, name: row.name, grade_order: row.grade_order };
     } else if (method === 'DELETE') {
-      const teachers = data.teachers.map((teacher) => ({ ...teacher, classes: teacher.classes.filter((classId) => classId !== id) }));
+      const teachers = data.teachers.map((teacher) => ({ ...teacher, classes: teacher.classes.filter((classId) => classId !== id), assignments: (teacher.assignments || []).map((item) => ({ ...item, classes: (item.classes || []).filter((classId) => classId !== id) })) }));
       return { ...data, classes: rows.filter((item) => item.id !== id), teachers, entries: data.entries.filter((entry) => entry.class_id !== id) };
     }
     return { ...data, classes: rows };

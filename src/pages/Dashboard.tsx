@@ -22,11 +22,11 @@ export default function Dashboard() {
   const fill = capacity ? Math.round((entries.length / capacity) * 100) : 0;
 
   const bySubject = subjects
-    .map((s) => ({ label: s.label, value: teachers.filter((t) => t.subject === s.key).length, color: s.color }))
+    .map((s) => ({ label: s.label, value: teachers.filter((t) => t.assignments?.length ? t.assignments.some((item) => item.subject === s.key) : t.subject === s.key).length, color: s.color }))
     .filter((d) => d.value > 0);
   const perDay = DAYS.map((d) => ({ label: d, value: entries.filter((e) => e.day === d).length }));
   const load = teachers
-    .map((t) => ({ label: t.name, value: entries.filter((e) => e.teacher_id === t.id).length, sub: subjectByKey.get(t.subject)?.label }))
+    .map((t) => ({ label: t.name, value: entries.filter((e) => e.teacher_id === t.id).length, sub: (t.assignments?.length ? t.assignments.map((item) => subjectByKey.get(item.subject)?.label || item.subject) : [subjectByKey.get(t.subject)?.label || t.subject]).join('، ') }))
     .sort((a, b) => b.value - a.value)
     .slice(0, 7);
   const classFill = classes.map((c) => ({ label: `${c.grade} ${sectionLabel(c.section)}`, value: entries.filter((e) => e.class_id === c.id).length }));

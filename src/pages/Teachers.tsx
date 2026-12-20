@@ -31,11 +31,13 @@ export default function Teachers() {
     return m;
   }, [data.entries]);
   const conflictTeachers = new Set(conflicts.map((c) => c.teacher_id));
+  const assignmentsFor = (t: Teacher) => t.assignments?.length ? t.assignments : [{ subject: t.subject, classes: t.classes || [] }];
 
   const filtered = data.teachers.filter((t) => {
     const s = search.trim().toLowerCase();
-    const matchS = !s || t.name.toLowerCase().includes(s) || subjectLabel(t.subject).toLowerCase().includes(s) || t.subject.includes(s);
-    return matchS && (!subject || t.subject === subject) && (!classF || t.classes.includes(classF));
+    const assignments = assignmentsFor(t);
+    const matchS = !s || t.name.toLowerCase().includes(s) || assignments.some((a) => subjectLabel(a.subject).toLowerCase().includes(s) || a.subject.includes(s));
+    return matchS && (!subject || assignments.some((a) => a.subject === subject)) && (!classF || assignments.some((a) => a.classes.includes(classF)));
   });
 
   const del = async (t: Teacher) => {
@@ -94,8 +96,8 @@ export default function Teachers() {
           <thead>
             <tr>
               <th>المدرس</th>
-              <th>المادة</th>
-              <th>الصفوف والشعب</th>
+              <th>المواد</th>
+              <th>صفوف وشُعب كل مادة</th>
               <th>عدد الحصص</th>
               <th>الإجراءات</th>
             </tr>
@@ -117,15 +119,18 @@ export default function Teachers() {
                   </Link>
                 </td>
                 <td>
-                  <span className="badge" style={{ background: `${subjectColor(t.subject)}33`, color: subjectColor(t.subject) }}>{subjectLabel(t.subject)}</span>
+                  <div className="flex flex-col gap-2">{assignmentsFor(t).map((a) => <div key={a.subject}><span className="badge" style={{ background: `${subjectColor(a.subject)}33`, color: subjectColor(a.subject) }}>{subjectLabel(a.subject)}</span></div>)}</div>
                 </td>
                 <td className="text-slate-300">
-                  <div className="flex flex-wrap gap-1 max-w-md">
-                    {t.classes.length === 0 && '-'}
-                    {t.classes.map((cid) => {
-                      const c = classById.get(cid);
-                      return c ? <span key={cid} className="px-2 py-0.5 rounded-md bg-slate-700 text-xs">{c.grade} {sectionLabel(c.section)}</span> : null;
-                    })}
+                  <div className="flex flex-col gap-2 max-w-md">
+                    {assignmentsFor(t).map((a) => (
+                      <div key={a.subject} className="flex flex-wrap gap-1">
+                        {a.classes.length ? a.classes.map((cid) => {
+                          const c = classById.get(cid);
+                          return c ? <span key={cid} className="px-2 py-0.5 rounded-md bg-slate-700 text-xs">{c.grade} {sectionLabel(c.section)}</span> : null;
+                        }) : <span className="text-xs text-slate-500">كل الصفوف</span>}
+                      </div>
+                    ))}
                   </div>
                 </td>
                 <td><span className="badge badge-success">{counts.get(t.id) || 0}</span></td>

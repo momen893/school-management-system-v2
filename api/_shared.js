@@ -12,6 +12,7 @@ export const T = {
   accounts: 'sm_accounts',
   classes: 'sm_classes',
   teachers: 'sm_teachers',
+  teacherSubjects: 'sm_teacher_subjects',
   teacherAttendance: 'sm_teacher_attendance',
   subjects: 'sm_subjects',
   entries: 'sm_entries',

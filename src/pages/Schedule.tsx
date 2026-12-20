@@ -150,7 +150,7 @@ export default function Schedule() {
               <label className="block text-sm font-medium text-slate-300 mb-2" htmlFor="t">المدرس</label>
               <select id="t" className="form-input form-select" value={teacherId} onChange={(e) => setTeacherId(e.target.value)}>
                 <option value="">اختر المدرس</option>
-                {data.teachers.map((t) => <option key={t.id} value={t.id}>{t.name} - {subjectLabel(t.subject)}</option>)}
+                {data.teachers.map((t) => <option key={t.id} value={t.id}>{t.name} - {(t.assignments?.length ? t.assignments.map((item) => subjectLabel(item.subject)) : [subjectLabel(t.subject)]).join('، ')}</option>)}
               </select>
             </div>
           ) : (

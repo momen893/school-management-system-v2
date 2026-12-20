@@ -48,7 +48,7 @@ export default function Export() {
         return { specs: t ? [{ kind: 'teacher-weekly', teacherId: t.id }] : [], title: t ? `جدول المدرس ${t.name}` : 'جدول مدرس' };
       }
       case 'all-teachers': {
-        const ts = data.teachers.filter((t) => !subjectF || t.subject === subjectF);
+        const ts = data.teachers.filter((t) => !subjectF || (t.assignments?.length ? t.assignments.some((item) => item.subject === subjectF) : t.subject === subjectF));
         return { specs: ts.map((t) => ({ kind: 'teacher-weekly' as const, teacherId: t.id })), title: `جداول جميع المدرسين${subjectF ? ` – ${subjectLabel(subjectF)}` : ''}` };
       }
       case 'grade-sections':
@@ -119,7 +119,7 @@ export default function Export() {
             <div className="sm:col-span-2">
               <label className="block text-sm font-medium text-slate-300 mb-2" htmlFor="x-t">المدرس</label>
               <select id="x-t" className="form-input form-select" value={teacherId} onChange={(e) => setTeacherId(e.target.value)}>
-                {data.teachers.map((t) => <option key={t.id} value={t.id}>{t.name} – {subjectLabel(t.subject)}</option>)}
+                {data.teachers.map((t) => <option key={t.id} value={t.id}>{t.name} – {(t.assignments?.length ? t.assignments.map((item) => subjectLabel(item.subject)) : [subjectLabel(t.subject)]).join('، ')}</option>)}
               </select>
             </div>
           )}

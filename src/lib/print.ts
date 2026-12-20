@@ -194,7 +194,7 @@ function teacherWeekly(ctx: PrintCtx, t: Teacher) {
     body: `
       ${chips([
         ['المدرس', t.name],
-        ['المادة', ctx.subjectLabel(t.subject)],
+        ['المواد', (t.assignments?.length ? t.assignments.map((item) => ctx.subjectLabel(item.subject)) : [ctx.subjectLabel(t.subject)]).join('، ')],
         ['النصاب الأسبوعي', `${entries.length} حصة`],
         ['الشعب', `${byClass.size || assigned.length}`],
       ])}

@@ -93,7 +93,10 @@ export default function Subjects() {
     const m = new Map<string, { entries: number; teachers: number }>();
     for (const s of data.subjects) m.set(s.key, { entries: 0, teachers: 0 });
     for (const e of data.entries) if (e.subject && m.has(e.subject)) m.get(e.subject)!.entries++;
-    for (const t of data.teachers) if (m.has(t.subject)) m.get(t.subject)!.teachers++;
+    for (const t of data.teachers) {
+      const keys = t.assignments?.length ? t.assignments.map((item) => item.subject) : [t.subject];
+      for (const key of new Set(keys)) if (m.has(key)) m.get(key)!.teachers++;
+    }
     return m;
   }, [data]);
 
@@ -109,7 +112,7 @@ export default function Subjects() {
 
   const del = async (s: Subject) => {
     const st = stats.get(s.key)!;
-    if (st.entries > 0) return toast(`لا يمكن حذف «${s.label}»: مرتبطة بـ ${st.entries} حصة في الجداول`, 'error');
+    if (st.entries > 0 || st.teachers > 0) return toast(`لا يمكن حذف «${s.label}»: مرتبطة بـ ${st.entries} حصة و${st.teachers} مدرس`, 'error');
     if (!confirm(`حذف مادة "${s.label}"؟`)) return;
     try {
       await api('/api/subjects', { method: 'DELETE', body: { key: s.key } });
@@ -175,7 +178,7 @@ export default function Subjects() {
                     <td>
                       <div className="flex gap-1">
                         <button type="button" onClick={() => setModal({ open: true, subject: s })} className="p-2 hover:bg-slate-700 rounded-lg" title="تعديل"><Pencil className="w-4 h-4 text-amber-400" /></button>
-                        <button type="button" onClick={() => del(s)} className={`p-2 rounded-lg ${st.entries ? 'opacity-40 cursor-not-allowed' : 'hover:bg-slate-700'}`} title={st.entries ? 'مرتبطة بحصص — لا يمكن الحذف' : 'حذف'}><Trash2 className="w-4 h-4 text-red-400" /></button>
+                        <button type="button" onClick={() => del(s)} className={`p-2 rounded-lg ${st.entries || st.teachers ? 'opacity-40 cursor-not-allowed' : 'hover:bg-slate-700'}`} title={st.entries || st.teachers ? 'مرتبطة بمدرسين أو حصص — لا يمكن الحذف' : 'حذف'}><Trash2 className="w-4 h-4 text-red-400" /></button>
                       </div>
                     </td>
                   )}

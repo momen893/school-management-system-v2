@@ -8,21 +8,31 @@ export default async function handler(req, res) {
     const ctx = await requireUser(req, res);
     if (!ctx) return;
     const sid = ctx.school_id;
-    const [school, classes, teachers, subjects, entries, settings, activities, accounts] = await Promise.all([
+    const [school, classes, teachers, teacherAssignments, subjects, entries, settings, activities, accounts] = await Promise.all([
       supabase.from(T.schools).select('*').eq('id', sid).single(),
       supabase.from(T.classes).select('*').eq('school_id', sid).order('grade_order', { ascending: true }).order('section', { ascending: true }),
       supabase.from(T.teachers).select('*').eq('school_id', sid).order('created_at', { ascending: true }),
+      supabase.from(T.teacherSubjects).select('teacher_id,subject_key,classes').eq('school_id', sid),
       supabase.from(T.subjects).select('*').eq('school_id', sid).order('sort_order', { ascending: true }),
       supabase.from(T.entries).select('*').eq('school_id', sid).order('id', { ascending: true }).range(0, 4999),
       supabase.from(T.settings).select('*').eq('school_id', sid),
       supabase.from(T.activities).select('*').eq('school_id', sid).order('created_at', { ascending: false }).limit(30),
       supabase.from(T.accounts).select('id', { count: 'exact', head: true }).eq('school_id', sid),
     ]);
-    for (const r of [school, classes, teachers, subjects, entries, settings, activities]) if (r.error) throw r.error;
+    for (const r of [school, classes, teachers, teacherAssignments, subjects, entries, settings, activities]) if (r.error) throw r.error;
     const settingsObj = {};
     for (const s of settings.data) if (!s.key.startsWith('admin_code')) settingsObj[s.key] = s.value;
     const adminCodeDefault = !settings.data.some((s) => s.key === 'admin_code_hash');
-    let teacherRows = teachers.data.map((t) => ({ ...t, classes: Array.isArray(t.classes) ? t.classes : [] }));
+    const assignmentMap = new Map();
+    for (const row of teacherAssignments.data || []) {
+      const list = assignmentMap.get(row.teacher_id) || [];
+      list.push({ subject: row.subject_key, classes: Array.isArray(row.classes) ? row.classes : [] });
+      assignmentMap.set(row.teacher_id, list);
+    }
+    let teacherRows = teachers.data.map((t) => {
+      const assignments = assignmentMap.get(t.id) || [{ subject: t.subject, classes: Array.isArray(t.classes) ? t.classes : [] }];
+      return { ...t, assignments, subject: assignments[0]?.subject || t.subject, classes: [...new Set(assignments.flatMap((item) => item.classes))] };
+    });
     let classRows = classes.data;
     let subjectRows = subjects.data;
     let entryRows = entries.data;
@@ -33,9 +43,10 @@ export default async function handler(req, res) {
       teacherRows = teacherRows.filter((t) => t.id === tid);
       entryRows = entryRows.filter((e) => e.teacher_id === tid);
       const ownTeacher = teacherRows[0];
-      const visibleClassIds = new Set([...(ownTeacher?.classes || []), ...entryRows.map((entry) => entry.class_id)]);
+      const visibleClassIds = new Set([...(ownTeacher?.classes || []), ...(ownTeacher?.assignments || []).flatMap((item) => item.classes || []), ...entryRows.map((entry) => entry.class_id)]);
       classRows = classRows.filter((cls) => visibleClassIds.has(cls.id));
-      subjectRows = subjectRows.filter((subject) => subject.key === ownTeacher?.subject);
+      const visibleSubjects = new Set((ownTeacher?.assignments || []).map((item) => item.subject));
+      subjectRows = subjectRows.filter((subject) => visibleSubjects.has(subject.key));
       for (const key of Object.keys(settingsObj)) if (!['school_name', 'academic_year', 'principal_name'].includes(key)) delete settingsObj[key];
       activityRows = [];
     }

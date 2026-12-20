@@ -43,8 +43,9 @@ export default function BulkEditor({ classId, onDone }: { classId: string; onDon
 
   const badSlots = new Set(conflicts.map((c) => k(c.day, c.period)));
   const changed = JSON.stringify(draft) !== JSON.stringify(initial);
-  const assigned = data.teachers.filter((t) => t.classes.includes(classId));
-  const others = data.teachers.filter((t) => !t.classes.includes(classId));
+  const assignmentsFor = (teacher: (typeof data.teachers)[number]) => teacher.assignments?.length ? teacher.assignments : [{ subject: teacher.subject, classes: teacher.classes || [] }];
+  const assigned = data.teachers.filter((t) => assignmentsFor(t).some((item) => !item.classes.length || item.classes.includes(classId)));
+  const others = data.teachers.filter((t) => !assigned.some((a) => a.id === t.id));
 
   const setCell = (day: string, period: number, teacher_id: string) => {
     setServerConflicts([]);
@@ -53,7 +54,10 @@ export default function BulkEditor({ classId, onDone }: { classId: string; onDon
       if (!teacher_id) delete n[k(day, period)];
       else {
         const prev = d[k(day, period)];
-        n[k(day, period)] = { teacher_id, subject: prev?.teacher_id === teacher_id ? prev.subject : teacherById.get(teacher_id)?.subject || null };
+        const teacher = teacherById.get(teacher_id);
+        const allowed = teacher ? assignmentsFor(teacher).filter((item) => !item.classes.length || item.classes.includes(classId)) : [];
+        const keepPrevious = prev?.teacher_id === teacher_id && allowed.some((item) => item.subject === prev.subject);
+        n[k(day, period)] = { teacher_id, subject: keepPrevious ? prev.subject : allowed[0]?.subject || teacher?.subject || null };
       }
       return n;
     });
@@ -120,14 +124,22 @@ export default function BulkEditor({ classId, onDone }: { classId: string; onDon
                       <option value="">— فارغة —</option>
                       {assigned.length > 0 && (
                         <optgroup label="مدرسو الصف">
-                          {assigned.map((t) => <option key={t.id} value={t.id}>{t.name} – {subjectLabel(t.subject)}</option>)}
+                          {assigned.map((t) => <option key={t.id} value={t.id}>{t.name} – {assignmentsFor(t).filter((item) => !item.classes.length || item.classes.includes(classId)).map((item) => subjectLabel(item.subject)).join('، ')}</option>)}
                         </optgroup>
                       )}
                       <optgroup label="آخرون">
-                        {others.map((t) => <option key={t.id} value={t.id}>{t.name} – {subjectLabel(t.subject)}</option>)}
+                        {others.map((t) => <option key={t.id} value={t.id}>{t.name} – {assignmentsFor(t).map((item) => subjectLabel(item.subject)).join('، ')}</option>)}
                       </optgroup>
                     </select>
-                    {v && <div className="text-[11px] mt-1 text-slate-300 truncate">{subjectLabel(v.subject)}</div>}
+                    {v && (() => {
+                      const selected = teacherById.get(v.teacher_id);
+                      const available = selected ? assignmentsFor(selected).filter((item) => !item.classes.length || item.classes.includes(classId)) : [];
+                      return available.length > 1 ? (
+                        <select aria-label={`مادة ${d} الحصة ${p.num}`} className="w-full mt-1 bg-slate-900/70 border border-slate-600 rounded-md text-xs p-1.5" value={v.subject || ''} onChange={(e) => setDraft((current) => ({ ...current, [k(d, p.num)]: { ...current[k(d, p.num)], subject: e.target.value } }))}>
+                          {available.map((item) => <option key={item.subject} value={item.subject}>{subjectLabel(item.subject)}</option>)}
+                        </select>
+                      ) : <div className="text-[11px] mt-1 text-slate-300 truncate">{subjectLabel(v.subject)}</div>;
+                    })()}
                     {bad && <div className="text-[10px] text-red-300 flex items-center gap-1 mt-0.5"><AlertTriangle className="w-3 h-3" /> متعارض</div>}
                   </div>
                 );

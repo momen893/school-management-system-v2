@@ -275,18 +275,32 @@ async function processOperation(ctx, req, adminToken, operation) {
     return responseResult(id, 409, conflictBody, false);
   }
 
-  const { data: teacherRows, error: teacherError } = await supabase
-    .from('sm_teachers')
-    .select('id,subject')
-    .eq('school_id', ctx.school_id);
+  const [{ data: teacherRows, error: teacherError }, { data: assignmentRows, error: assignmentError }] = await Promise.all([
+    supabase.from('sm_teachers').select('id,subject').eq('school_id', ctx.school_id),
+    supabase.from('sm_teacher_subjects').select('teacher_id,subject_key,classes').eq('school_id', ctx.school_id),
+  ]);
   if (teacherError) throw teacherError;
+  if (assignmentError) throw assignmentError;
   const teacherSubjects = new Map((teacherRows || []).map((teacher) => [String(teacher.id), teacher.subject || null]));
+  const assignmentsByTeacher = new Map();
+  for (const item of assignmentRows || []) {
+    const list = assignmentsByTeacher.get(String(item.teacher_id)) || [];
+    list.push({ subject: item.subject_key, classes: Array.isArray(item.classes) ? item.classes : [] });
+    assignmentsByTeacher.set(String(item.teacher_id), list);
+  }
+  const fallbackSubject = (teacherId) => {
+    const assignments = assignmentsByTeacher.get(String(teacherId)) || [];
+    const available = assignments.filter((item) => !item.classes.length || item.classes.includes(classId));
+    if (available.length === 1) return available[0].subject;
+    if (!assignments.length) return teacherSubjects.get(String(teacherId)) || null;
+    return null;
+  };
   const compareText = (a, b) => a < b ? -1 : a > b ? 1 : 0;
   const normalize = (rows) => (rows || []).map((entry) => ({
     day: String(entry.day),
     period: Number(entry.period),
     teacher_id: String(entry.teacher_id),
-    subject: entry.subject || teacherSubjects.get(String(entry.teacher_id)) || null,
+    subject: entry.subject || fallbackSubject(entry.teacher_id),
   })).sort((a, b) => compareText(a.day, b.day)
     || a.period - b.period
     || compareText(a.teacher_id, b.teacher_id)

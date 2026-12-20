@@ -37,6 +37,9 @@ export default function TeacherDetail() {
     );
   }
 
+  const assignments = teacher.assignments?.length ? teacher.assignments : [{ subject: teacher.subject, classes: teacher.classes || [] }];
+  const subjectNames = assignments.map((item) => subjectLabel(item.subject));
+  const assignedClassIds = [...new Set(assignments.flatMap((item) => item.classes))];
   const perDay = DAYS.map((d) => entries.filter((e) => e.day === d).length);
   const classesTaught = [...new Set(entries.map((e) => e.class_id))];
 
@@ -67,7 +70,7 @@ export default function TeacherDetail() {
           </div>
           <div>
             <h1 className="text-2xl sm:text-3xl font-bold">{teacher.name}</h1>
-            <p className="text-slate-400">مدرس {subjectLabel(teacher.subject)}{teacher.phone && <span dir="ltr"> • {teacher.phone}</span>}</p>
+            <p className="text-slate-400">مدرس {subjectNames.join('، ')}{teacher.phone && <span dir="ltr"> • {teacher.phone}</span>}</p>
           </div>
         </div>
         <div className="flex flex-wrap gap-2">
@@ -80,8 +83,8 @@ export default function TeacherDetail() {
 
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
         {[
-          ['المادة', subjectLabel(teacher.subject)],
-          ['الشعب المسندة', String(teacher.classes.length)],
+          ['المواد', String(assignments.length)],
+          ['الشعب المسندة', String(assignedClassIds.length)],
           ['النصاب الأسبوعي', `${entries.length} حصة`],
           ['الحصص الفارغة', `${SLOTS_PER_WEEK - entries.length}`],
         ].map(([k, v]) => (
@@ -117,20 +120,23 @@ export default function TeacherDetail() {
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
         <div className="card card-static rounded-2xl p-6">
-          <h3 className="font-bold text-lg mb-4">الصفوف والشعب</h3>
-          <div className="flex flex-wrap gap-2">
-            {teacher.classes.length === 0 && classesTaught.length === 0 && <p className="text-slate-400 text-sm">لم تُحدد شعب لهذا المدرس</p>}
-            {[...new Set([...teacher.classes, ...classesTaught])].map((cid) => {
-              const c = classById.get(cid);
-              if (!c) return null;
-              const n = entries.filter((e) => e.class_id === cid).length;
-              return (
-                <Link key={cid} to={`/schedule?class=${encodeURIComponent(cid)}`} className="px-3 py-2 rounded-xl bg-slate-700/60 hover:bg-slate-700 text-sm flex items-center gap-2">
-                  الصف {c.grade} {sectionLabel(c.section)} <span className="badge badge-success">{n}</span>
-                  {!teacher.classes.includes(cid) && <span className="badge badge-warning">غير مسند</span>}
-                </Link>
-              );
-            })}
+          <h3 className="font-bold text-lg mb-4">توزيع المواد والصفوف والشُعب</h3>
+          <div className="space-y-3">
+            {assignments.map((assignment) => (
+              <div key={assignment.subject} className="rounded-xl bg-slate-700/40 p-3">
+                <span className="badge" style={{ background: `${subjectColor(assignment.subject)}33`, color: subjectColor(assignment.subject) }}>{subjectLabel(assignment.subject)}</span>
+                <div className="flex flex-wrap gap-2 mt-2">
+                  {assignment.classes.length ? assignment.classes.map((cid) => {
+                    const c = classById.get(cid);
+                    if (!c) return null;
+                    const n = entries.filter((e) => e.class_id === cid && e.subject === assignment.subject).length;
+                    return <Link key={cid} to={`/schedule?class=${encodeURIComponent(cid)}`} className="px-3 py-2 rounded-xl bg-slate-800/70 hover:bg-slate-700 text-sm">الصف {c.grade} {sectionLabel(c.section)} <span className="badge badge-success">{n}</span></Link>;
+                  }) : <span className="text-sm text-slate-400">كل الصفوف</span>}
+                </div>
+              </div>
+            ))}
+            {classesTaught.some((cid) => !assignedClassIds.includes(cid)) && <p className="text-xs text-amber-300">توجد حصص مسجلة بصفوف غير موجودة ضمن الإسناد الحالي؛ راجع توزيع المدرس.</p>}
+            {!assignments.length && <p className="text-slate-400 text-sm">لم تُحدد مواد لهذا المدرس.</p>}
           </div>
         </div>
         <div className="card card-static rounded-2xl p-6">

@@ -23,6 +23,7 @@ function normalize(input) {
       subjects: Array.isArray(input.subjects) ? input.subjects : [],
       classes: Array.isArray(input.classes) ? input.classes : [],
       teachers: Array.isArray(input.teachers) ? input.teachers : [],
+      teacher_assignments: Array.isArray(input.teacher_assignments) ? input.teacher_assignments : [],
       entries: Array.isArray(input.schedule_entries) ? input.schedule_entries : [],
       activities: Array.isArray(input.activities) ? input.activities : [],
     };
@@ -56,7 +57,8 @@ function normalize(input) {
       sort_order: 100 + i,
     }));
     const activities = (input.activities || []).filter((a) => a && a.text).map((a) => ({ text: a.text, type: 'system', created_at: a.date }));
-    return { settings: {}, subjects, classes, teachers, entries, activities, legacy: true };
+    const teacher_assignments = teachers.map((t) => ({ teacher_id: t.id, subject: t.subject, classes: t.classes }));
+    return { settings: {}, subjects, classes, teachers, teacher_assignments, entries, activities, legacy: true };
   }
   throw new Error('صيغة الملف غير معروفة');
 }
@@ -70,15 +72,16 @@ export default async function handler(req, res) {
     const sid = ctx.school_id;
 
     if (req.method === 'GET') {
-      const [settings, subjects, classes, teachers, entries, activities] = await Promise.all([
+      const [settings, subjects, classes, teachers, teacherAssignments, entries, activities] = await Promise.all([
         supabase.from(T.settings).select('*').eq('school_id', sid),
         supabase.from(T.subjects).select('*').eq('school_id', sid).order('sort_order'),
         supabase.from(T.classes).select('*').eq('school_id', sid).order('grade_order'),
         supabase.from(T.teachers).select('*').eq('school_id', sid).order('created_at'),
+        supabase.from(T.teacherSubjects).select('teacher_id,subject_key,classes').eq('school_id', sid),
         supabase.from(T.entries).select('*').eq('school_id', sid).order('id').range(0, 4999),
         supabase.from(T.activities).select('*').eq('school_id', sid).order('created_at', { ascending: false }).limit(200),
       ]);
-      for (const r of [settings, subjects, classes, teachers, entries, activities]) if (r.error) throw r.error;
+      for (const r of [settings, subjects, classes, teachers, teacherAssignments, entries, activities]) if (r.error) throw r.error;
       const s = {};
       for (const row of settings.data) if (!row.key.startsWith('admin_code')) s[row.key] = row.value;
       await logActivity(ctx, 'إنشاء نسخة احتياطية من البيانات', 'system');
@@ -91,6 +94,7 @@ export default async function handler(req, res) {
         subjects: subjects.data,
         classes: classes.data,
         teachers: teachers.data,
+        teacher_assignments: (teacherAssignments.data || []).map((row) => ({ teacher_id: row.teacher_id, subject: row.subject_key, classes: Array.isArray(row.classes) ? row.classes : [] })),
         schedule_entries: entries.data,
         activities: activities.data,
       });
@@ -176,6 +180,22 @@ export default async function handler(req, res) {
       }
       const { data: allTeachers } = await supabase.from(T.teachers).select('id,name,subject').eq('school_id', sid);
       const teacherIds = new Set((allTeachers || []).map((t) => t.id));
+
+      const sourceAssignments = incoming.teacher_assignments?.length
+        ? incoming.teacher_assignments
+        : incoming.teachers.map((teacher) => ({ teacher_id: teacher.id, subject: teacher.subject, classes: teacher.classes || [] }));
+      const assignmentRows = sourceAssignments
+        .filter((item) => item && teacherIds.has(teacherMap.get(String(item.teacher_id)) || String(item.teacher_id)) && subjKeys.has(String(item.subject)))
+        .map((item) => ({
+          school_id: sid,
+          teacher_id: teacherMap.get(String(item.teacher_id)) || String(item.teacher_id),
+          subject_key: String(item.subject),
+          classes: [...new Set((Array.isArray(item.classes) ? item.classes : []).map((classId) => classMap.get(String(classId)) || String(classId)).filter((classId) => classIds.has(classId)))],
+        }));
+      if (assignmentRows.length) {
+        const { error } = await supabase.from(T.teacherSubjects).upsert(assignmentRows, { onConflict: 'school_id,teacher_id,subject_key' });
+        if (error) throw error;
+      }
 
       const { data: existing } = await supabase.from(T.entries).select('*').eq('school_id', sid).range(0, 4999);
       let current = existing || [];

@@ -12,7 +12,7 @@ export default function TeacherPortal() {
   const [unread, setUnread] = useState(0);
   const teacher = me?.teacher_id ? data.teachers.find((item) => item.id === me.teacher_id) : undefined;
   const entries = useMemo(() => data.entries.filter((item) => item.teacher_id === me?.teacher_id), [data.entries, me?.teacher_id]);
-  const classIds = useMemo(() => [...new Set([...(teacher?.classes || []), ...entries.map((item) => item.class_id)])], [teacher?.classes, entries]);
+  const classIds = useMemo(() => [...new Set([...(teacher?.classes || []), ...(teacher?.assignments || []).flatMap((item) => item.classes || []), ...entries.map((item) => item.class_id)])], [teacher?.classes, teacher?.assignments, entries]);
   const loadUnread = useCallback(async () => {
     try {
       const items = await api<InboxItem[]>('/api/teachers?resource=notifications');
@@ -37,7 +37,7 @@ export default function TeacherPortal() {
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div><p className="text-sm text-emerald-300 mb-1">{data.settings.school_name || me.school.name}</p>
             <h1 className="text-2xl sm:text-3xl font-bold mb-2">أهلاً أستاذ {teacher.name}</h1>
-            <p className="text-slate-400">{subjectLabel(teacher.subject)} • حسابك الشخصي للمدرس</p></div>
+            <p className="text-slate-400">{(teacher.assignments?.length ? teacher.assignments.map((item) => subjectLabel(item.subject)) : [subjectLabel(teacher.subject)]).join('، ')} • حسابك الشخصي للمدرس</p></div>
           <div className="flex flex-wrap gap-2">
             <Link to="/notifications" className="relative px-4 py-2.5 rounded-xl bg-slate-700 hover:bg-slate-600 flex items-center gap-2">
               <Bell className="w-4 h-4" /> الإشعارات {unread > 0 && <span className="badge badge-danger">{unread}</span>}
@@ -47,7 +47,7 @@ export default function TeacherPortal() {
         </div>
       </section>
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-        <div className="card card-static rounded-2xl p-4 flex items-center gap-3"><BookOpen className="w-8 h-8 text-emerald-400" /><div><p className="text-xs text-slate-400">المادة</p><p className="font-bold">{subjectLabel(teacher.subject)}</p></div></div>
+        <div className="card card-static rounded-2xl p-4 flex items-center gap-3"><BookOpen className="w-8 h-8 text-emerald-400" /><div><p className="text-xs text-slate-400">المواد</p><p className="font-bold">{(teacher.assignments?.length ? teacher.assignments.map((item) => subjectLabel(item.subject)) : [subjectLabel(teacher.subject)]).join('، ')}</p></div></div>
         <div className="card card-static rounded-2xl p-4 flex items-center gap-3"><GraduationCap className="w-8 h-8 text-sky-400" /><div><p className="text-xs text-slate-400">الصفوف المرتبطة</p><p className="font-bold">{classIds.length} صف/شعبة</p></div></div>
         <div className="card card-static rounded-2xl p-4 flex items-center gap-3"><CalendarDays className="w-8 h-8 text-amber-400" /><div><p className="text-xs text-slate-400">حصص الأسبوع</p><p className="font-bold">{entries.length} حصة</p></div></div>
       </div>
