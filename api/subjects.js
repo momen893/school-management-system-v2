@@ -54,7 +54,21 @@ export default async function handler(req, res) {
       if (!key || label.length < 2) return res.status(400).json({ error: 'اسم المادة مطلوب', field: 'label' });
       const { data: dup } = await supabase.from(T.subjects).select('key').eq('school_id', sid).eq('label', label).neq('key', key);
       if (dup && dup.length) return res.status(400).json({ error: 'يوجد مادة أخرى بالاسم نفسه', field: 'label' });
-      const patch = { label, ...(color ? { color } : {}), ...(Array.isArray(req.body?.grades) ? { grades: cleanGrades(req.body.grades) } : {}) };
+      const nextGrades = Array.isArray(req.body?.grades) ? cleanGrades(req.body.grades) : null;
+      if (nextGrades?.length) {
+        const { data: assignments, error: assignmentError } = await supabase.from(T.teacherSubjects)
+          .select('teacher_id,classes').eq('school_id', sid).eq('subject_key', key);
+        if (assignmentError) throw assignmentError;
+        const classIds = [...new Set((assignments || []).flatMap((item) => item.classes || []))];
+        if (classIds.length) {
+          const { data: assignedClasses, error: classError } = await supabase.from(T.classes).select('id,grade').eq('school_id', sid).in('id', classIds);
+          if (classError) throw classError;
+          const gradeByClass = new Map((assignedClasses || []).map((item) => [item.id, item.grade]));
+          const incompatible = (assignments || []).some((item) => (item.classes || []).some((classId) => gradeByClass.has(classId) && !nextGrades.includes(gradeByClass.get(classId))));
+          if (incompatible) return res.status(409).json({ error: 'لا يمكن تغيير صفوف المادة؛ توجد إسنادات مدرسين خارج الصفوف الجديدة. عدّل إسنادات المدرسين أولاً.' });
+        }
+      }
+      const patch = { label, ...(color ? { color } : {}), ...(nextGrades !== null ? { grades: nextGrades } : {}) };
       const { data, error } = await supabase.from(T.subjects).update(patch).eq('school_id', sid).eq('key', key).select().maybeSingle();
       if (error) throw error;
       if (!data) return res.status(404).json({ error: 'المادة غير موجودة' });

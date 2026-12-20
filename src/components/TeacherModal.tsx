@@ -30,6 +30,7 @@ export default function TeacherModal({ open, teacher, onClose }: { open: boolean
   const updateAssignment = (index: number, patch: Partial<TeacherAssignment>) =>
     setAssignments((items) => items.map((item, i) => i === index ? { ...item, ...patch } : item));
   const gradesForSubject = (key: string) => data.subjects.find((item) => item.key === key)?.grades || [];
+  const duplicateName = !teacher && !!name.trim() && data.teachers.some((item) => item.name.trim().toLocaleLowerCase() === name.trim().toLocaleLowerCase());
   const toggleClass = (index: number, id: string) => setAssignments((items) => items.map((item, i) => i !== index ? item : {
     ...item, classes: item.classes.includes(id) ? item.classes.filter((x) => x !== id) : [...item.classes, id],
   }));
@@ -74,6 +75,7 @@ export default function TeacherModal({ open, teacher, onClose }: { open: boolean
           <label className="block text-sm font-medium text-slate-300 mb-2" htmlFor="t-name">اسم المدرس *</label>
           <input id="t-name" className={`form-input ${errors.name ? 'invalid' : ''}`} value={name} onChange={(e) => setName(e.target.value)} placeholder="أدخل اسم المدرس الكامل" autoFocus />
           {errors.name && <p className="text-xs text-red-400 mt-1">{errors.name}</p>}
+          {duplicateName && <p className="text-xs text-amber-300 mt-2">تنبيه: يوجد مدرس مسجل بهذا الاسم. إذا هو نفس الشخص، افتح سجله الحالي وأضف المادة الجديدة إليه بدل إنشاء سجل مكرر.</p>}
         </div>
         <div>
           <label className="block text-sm font-medium text-slate-300 mb-2" htmlFor="t-phone">رقم الهاتف (اختياري)</label>
