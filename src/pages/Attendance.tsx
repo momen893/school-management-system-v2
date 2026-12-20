@@ -140,7 +140,7 @@ export default function Attendance() {
   return <div className="space-y-6">
     <style>{`@media print { body { background:#fff !important; color:#111 !important; } .sidebar, header, .no-print { display:none !important; } main { margin:0 !important; } .attendance-print { padding:0 !important; color:#111 !important; } .attendance-print .card { box-shadow:none !important; border:1px solid #ddd !important; background:#fff !important; } .attendance-print table { width:100%; border-collapse:collapse; } .attendance-print th,.attendance-print td { border:1px solid #bbb; padding:8px; color:#111 !important; } }`}</style>
     <div className="flex flex-wrap items-center justify-between gap-3">
-      <div><div className="mb-1 flex items-center gap-2"><Fingerprint className="h-7 w-7 text-emerald-400" /><h1 className="text-2xl font-bold">بصمة حضور المدرسين</h1></div><p className="text-sm text-slate-400">توقيع المدرسين من جهاز المدير، بدون حسابات خاصة للمدرسين.</p></div>
+      <div><div className="mb-1 flex items-center gap-2"><Fingerprint className="h-7 w-7 text-emerald-400" /><h1 className="text-2xl font-bold">بصمة حضور المدرسين والموظفين</h1></div><p className="text-sm text-slate-400">توقيع المدرسين والموظفين من جهاز المدير، بدون حسابات خاصة.</p></div>
       <div className="no-print flex gap-2"><button type="button" onClick={() => void load()} className="btn-secondary flex items-center gap-2 rounded-xl px-4 py-2"><RefreshCw className="h-4 w-4" /> تحديث</button><button type="button" onClick={() => window.print()} className="btn-primary flex items-center gap-2 rounded-xl px-4 py-2"><Download className="h-4 w-4" /> طباعة / PDF</button></div>
     </div>
     <div className="no-print flex flex-wrap items-center gap-3 rounded-2xl border border-slate-700 bg-slate-800/60 p-4">
@@ -149,7 +149,7 @@ export default function Attendance() {
     </div>
     <div className="attendance-print space-y-4">
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-        <div className="card rounded-2xl p-4"><div className="flex items-center gap-2 text-sm text-slate-400"><Users className="h-4 w-4" /> مجموع المدرسين</div><div className="mt-2 text-3xl font-bold">{data.teachers.length}</div></div>
+        <div className="card rounded-2xl p-4"><div className="flex items-center gap-2 text-sm text-slate-400"><Users className="h-4 w-4" /> مجموع المدرسين والموظفين</div><div className="mt-2 text-3xl font-bold">{data.teachers.length + employees.length}</div></div>
         <div className="card rounded-2xl p-4"><div className="flex items-center gap-2 text-sm text-slate-400"><CheckCircle2 className="h-4 w-4 text-emerald-400" /> {mode === 'day' ? 'الحضور المسجل' : 'إجمالي التوقيعات'}</div><div className="mt-2 text-3xl font-bold text-emerald-400">{presentCount}</div></div>
         <div className="card rounded-2xl p-4"><div className="flex items-center gap-2 text-sm text-slate-400"><Clock3 className="h-4 w-4" /> {mode === 'day' ? 'لم يسجلوا الحضور' : 'أيام التقرير'}</div><div className="mt-2 text-3xl font-bold">{mode === 'day' ? Math.max(0, data.teachers.length + employees.length - presentCount) : new Set(records.map((r) => r.attendance_date)).size}</div></div>
       </div>
