@@ -96,8 +96,8 @@ export default function Teachers() {
           <thead>
             <tr>
               <th>المدرس</th>
-              <th>المادة</th>
-              <th>الصفوف والشعب</th>
+              <th>المواد</th>
+              <th>صفوف وشُعب كل مادة</th>
               <th>عدد الحصص</th>
               <th>الإجراءات</th>
             </tr>
@@ -119,15 +119,18 @@ export default function Teachers() {
                   </Link>
                 </td>
                 <td>
-                  <div className="flex flex-wrap gap-1">{assignmentsFor(t).map((a) => <span key={a.subject} className="badge" style={{ background: `${subjectColor(a.subject)}33`, color: subjectColor(a.subject) }}>{subjectLabel(a.subject)}</span>)}</div>
+                  <div className="flex flex-col gap-2">{assignmentsFor(t).map((a) => <div key={a.subject}><span className="badge" style={{ background: `${subjectColor(a.subject)}33`, color: subjectColor(a.subject) }}>{subjectLabel(a.subject)}</span></div>)}</div>
                 </td>
                 <td className="text-slate-300">
-                  <div className="flex flex-wrap gap-1 max-w-md">
-                    {[...new Set(assignmentsFor(t).flatMap((a) => a.classes))].length === 0 && '-'}
-                    {[...new Set(assignmentsFor(t).flatMap((a) => a.classes))].map((cid) => {
-                      const c = classById.get(cid);
-                      return c ? <span key={cid} className="px-2 py-0.5 rounded-md bg-slate-700 text-xs">{c.grade} {sectionLabel(c.section)}</span> : null;
-                    })}
+                  <div className="flex flex-col gap-2 max-w-md">
+                    {assignmentsFor(t).map((a) => (
+                      <div key={a.subject} className="flex flex-wrap gap-1">
+                        {a.classes.length ? a.classes.map((cid) => {
+                          const c = classById.get(cid);
+                          return c ? <span key={cid} className="px-2 py-0.5 rounded-md bg-slate-700 text-xs">{c.grade} {sectionLabel(c.section)}</span> : null;
+                        }) : <span className="text-xs text-slate-500">كل الصفوف</span>}
+                      </div>
+                    ))}
                   </div>
                 </td>
                 <td><span className="badge badge-success">{counts.get(t.id) || 0}</span></td>
