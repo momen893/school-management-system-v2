@@ -358,11 +358,11 @@ export function applyOfflineDataMutation(data: AppData, path: string, method: st
   if (route === '/api/teachers') {
     const rows = [...data.teachers];
     const id = String(body?.id || '');
-    const assignments = Array.isArray(body?.assignments) && body.assignments.length
-      ? body.assignments.map((item: any) => ({ subject: String(item.subject || ''), classes: Array.isArray(item.classes) ? [...new Set(item.classes.map(String))] : [] })).filter((item: any) => item.subject)
-      : [{ subject: String(body?.subject || ''), classes: Array.isArray(body?.classes) ? body.classes.map(String) : [] }];
-    const primary = assignments[0] || { subject: String(body?.subject || ''), classes: [] };
-    const allClasses = [...new Set(assignments.flatMap((item: any) => item.classes))];
+    const assignments: { subject: string; classes: string[] }[] = Array.isArray(body?.assignments) && body.assignments.length
+      ? body.assignments.map((item: any) => ({ subject: String(item.subject || ''), classes: Array.isArray(item.classes) ? [...new Set<string>(item.classes.map((value: any) => String(value)))] : [] })).filter((item: { subject: string; classes: string[] }) => item.subject)
+      : [{ subject: String(body?.subject || ''), classes: Array.isArray(body?.classes) ? body.classes.map((value: any) => String(value)) : [] }];
+    const primary: { subject: string; classes: string[] } = assignments[0] || { subject: String(body?.subject || ''), classes: [] };
+    const allClasses: string[] = [...new Set<string>(assignments.flatMap((item) => item.classes))];
     const teacherPatch = { name: String(body.name || '').trim(), subject: primary.subject, phone: body.phone ? String(body.phone) : null, classes: allClasses, assignments };
     if (method === 'POST') rows.push({ id, ...teacherPatch, created_at: now });
     else if (method === 'PUT') {
