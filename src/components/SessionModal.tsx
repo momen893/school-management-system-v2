@@ -99,11 +99,11 @@ export default function SessionModal({ init, onClose }: { init: SessionInit | nu
     return m;
   }, [data.entries, day, period, current, slotOwner, classById]);
 
-  const sortedTeachers = useMemo(() => {
-    const assigned = data.teachers.filter((t) => t.classes.includes(classId));
-    const others = data.teachers.filter((t) => !t.classes.includes(classId));
-    return { assigned, others };
-  }, [data.teachers, classId]);
+  const assignmentsFor = (teacher: (typeof data.teachers)[number]) => teacher.assignments?.length ? teacher.assignments : [{ subject: teacher.subject, classes: teacher.classes || [] }];
+  const teacherOptions = useMemo(() => data.teachers.filter((teacher) => assignmentsFor(teacher).some((item) => !item.classes.length || item.classes.includes(classId))), [data.teachers, classId]);
+  const selectedTeacher = teacherById.get(teacherId);
+  const subjectAssignments = selectedTeacher ? assignmentsFor(selectedTeacher).filter((item) => !item.classes.length || item.classes.includes(classId)) : [];
+  const allowedSubjectKeys = new Set(subjectAssignments.map((item) => item.subject));
 
   const shownConflicts = serverConflicts.length ? serverConflicts : localConflicts;
   const blocked = slotBlocked || shownConflicts.length > 0 || dbCheck === 'bad';
@@ -167,7 +167,7 @@ export default function SessionModal({ init, onClose }: { init: SessionInit | nu
 
         <div>
           <label className="block text-sm font-medium text-slate-300 mb-2" htmlFor="s-class">الصف والشعبة</label>
-          <select id="s-class" className="form-input form-select" value={classId} onChange={(e) => { setClassId(e.target.value); setServerConflicts([]); }}>
+          <select id="s-class" className="form-input form-select" value={classId} onChange={(e) => { const nextClass = e.target.value; setClassId(nextClass); const t = teacherById.get(teacherId); const allowed = t ? assignmentsFor(t).filter((item) => !item.classes.length || item.classes.includes(nextClass)) : []; if (!allowed.some((item) => item.subject === subject)) setSubject(allowed[0]?.subject || ''); setServerConflicts([]); }}>
             <option value="">اختر الصف</option>
             {data.classes.map((c) => (
               <option key={c.id} value={c.id}>{classFullLabel(c)}</option>
@@ -198,27 +198,18 @@ export default function SessionModal({ init, onClose }: { init: SessionInit | nu
             value={teacherId}
             onChange={(e) => {
               setTeacherId(e.target.value);
-              setSubject(teacherById.get(e.target.value)?.subject || '');
+              const chosen = teacherById.get(e.target.value);
+              const available = chosen ? assignmentsFor(chosen).filter((item) => !item.classes.length || item.classes.includes(classId)) : [];
+              setSubject(available[0]?.subject || '');
               setServerConflicts([]);
             }}
           >
             <option value="">اختر المدرس</option>
-            {sortedTeachers.assigned.length > 0 && (
-              <optgroup label="مدرسو هذا الصف">
-                {sortedTeachers.assigned.map((t) => (
-                  <option key={t.id} value={t.id}>
-                    {t.name} ({subjectLabel(t.subject)}){busyMap.has(t.id) ? ` ⚠ مشغول: ${busyMap.get(t.id)}` : ''}
-                  </option>
-                ))}
-              </optgroup>
-            )}
-            <optgroup label="مدرسون آخرون">
-              {sortedTeachers.others.map((t) => (
-                <option key={t.id} value={t.id}>
-                  {t.name} ({subjectLabel(t.subject)}) – غير محدد لهذا الصف{busyMap.has(t.id) ? ` ⚠ مشغول: ${busyMap.get(t.id)}` : ''}
-                </option>
-              ))}
-            </optgroup>
+            {teacherOptions.map((t) => (
+              <option key={t.id} value={t.id}>
+                {t.name} ({assignmentsFor(t).filter((item) => !item.classes.length || item.classes.includes(classId)).map((item) => subjectLabel(item.subject)).join('، ')}){busyMap.has(t.id) ? ` ⚠ مشغول: ${busyMap.get(t.id)}` : ''}
+              </option>
+            ))}
           </select>
         </div>
 
@@ -226,7 +217,7 @@ export default function SessionModal({ init, onClose }: { init: SessionInit | nu
           <label className="block text-sm font-medium text-slate-300 mb-2" htmlFor="s-subject">المادة *</label>
           <select id="s-subject" className="form-input form-select" value={subject} onChange={(e) => setSubject(e.target.value)}>
             <option value="">اختر المادة</option>
-            {data.subjects.filter((s) => !cls || !s.grades?.length || s.grades.includes(cls.grade) || s.key === subject).map((s) => <option key={s.key} value={s.key}>{s.label}{cls && s.grades?.length && !s.grades.includes(cls.grade) ? ' (غير مقررة على هذا الصف)' : ''}</option>)}
+            {data.subjects.filter((s) => allowedSubjectKeys.has(s.key) && (!cls || !s.grades?.length || s.grades.includes(cls.grade) || s.key === subject)).map((s) => <option key={s.key} value={s.key}>{s.label}</option>)}
           </select>
         </div>
 

@@ -37,6 +37,9 @@ export default function TeacherDetail() {
     );
   }
 
+  const assignments = teacher.assignments?.length ? teacher.assignments : [{ subject: teacher.subject, classes: teacher.classes || [] }];
+  const subjectNames = assignments.map((item) => subjectLabel(item.subject));
+  const assignedClassIds = [...new Set(assignments.flatMap((item) => item.classes))];
   const perDay = DAYS.map((d) => entries.filter((e) => e.day === d).length);
   const classesTaught = [...new Set(entries.map((e) => e.class_id))];
 
@@ -67,7 +70,7 @@ export default function TeacherDetail() {
           </div>
           <div>
             <h1 className="text-2xl sm:text-3xl font-bold">{teacher.name}</h1>
-            <p className="text-slate-400">مدرس {subjectLabel(teacher.subject)}{teacher.phone && <span dir="ltr"> • {teacher.phone}</span>}</p>
+            <p className="text-slate-400">مدرس {subjectNames.join('، ')}{teacher.phone && <span dir="ltr"> • {teacher.phone}</span>}</p>
           </div>
         </div>
         <div className="flex flex-wrap gap-2">
@@ -80,8 +83,8 @@ export default function TeacherDetail() {
 
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
         {[
-          ['المادة', subjectLabel(teacher.subject)],
-          ['الشعب المسندة', String(teacher.classes.length)],
+          ['المواد', String(assignments.length)],
+          ['الشعب المسندة', String(assignedClassIds.length)],
           ['النصاب الأسبوعي', `${entries.length} حصة`],
           ['الحصص الفارغة', `${SLOTS_PER_WEEK - entries.length}`],
         ].map(([k, v]) => (
@@ -119,15 +122,15 @@ export default function TeacherDetail() {
         <div className="card card-static rounded-2xl p-6">
           <h3 className="font-bold text-lg mb-4">الصفوف والشعب</h3>
           <div className="flex flex-wrap gap-2">
-            {teacher.classes.length === 0 && classesTaught.length === 0 && <p className="text-slate-400 text-sm">لم تُحدد شعب لهذا المدرس</p>}
-            {[...new Set([...teacher.classes, ...classesTaught])].map((cid) => {
+            {assignedClassIds.length === 0 && classesTaught.length === 0 && <p className="text-slate-400 text-sm">لم تُحدد شعب لهذا المدرس</p>}
+            {[...new Set([...assignedClassIds, ...classesTaught])].map((cid) => {
               const c = classById.get(cid);
               if (!c) return null;
               const n = entries.filter((e) => e.class_id === cid).length;
               return (
                 <Link key={cid} to={`/schedule?class=${encodeURIComponent(cid)}`} className="px-3 py-2 rounded-xl bg-slate-700/60 hover:bg-slate-700 text-sm flex items-center gap-2">
                   الصف {c.grade} {sectionLabel(c.section)} <span className="badge badge-success">{n}</span>
-                  {!teacher.classes.includes(cid) && <span className="badge badge-warning">غير مسند</span>}
+                  {!assignedClassIds.includes(cid) && <span className="badge badge-warning">غير مسند</span>}
                 </Link>
               );
             })}

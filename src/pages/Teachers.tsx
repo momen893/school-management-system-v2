@@ -31,11 +31,13 @@ export default function Teachers() {
     return m;
   }, [data.entries]);
   const conflictTeachers = new Set(conflicts.map((c) => c.teacher_id));
+  const assignmentsFor = (t: Teacher) => t.assignments?.length ? t.assignments : [{ subject: t.subject, classes: t.classes || [] }];
 
   const filtered = data.teachers.filter((t) => {
     const s = search.trim().toLowerCase();
-    const matchS = !s || t.name.toLowerCase().includes(s) || subjectLabel(t.subject).toLowerCase().includes(s) || t.subject.includes(s);
-    return matchS && (!subject || t.subject === subject) && (!classF || t.classes.includes(classF));
+    const assignments = assignmentsFor(t);
+    const matchS = !s || t.name.toLowerCase().includes(s) || assignments.some((a) => subjectLabel(a.subject).toLowerCase().includes(s) || a.subject.includes(s));
+    return matchS && (!subject || assignments.some((a) => a.subject === subject)) && (!classF || assignments.some((a) => a.classes.includes(classF)));
   });
 
   const del = async (t: Teacher) => {
@@ -117,12 +119,12 @@ export default function Teachers() {
                   </Link>
                 </td>
                 <td>
-                  <span className="badge" style={{ background: `${subjectColor(t.subject)}33`, color: subjectColor(t.subject) }}>{subjectLabel(t.subject)}</span>
+                  <div className="flex flex-wrap gap-1">{assignmentsFor(t).map((a) => <span key={a.subject} className="badge" style={{ background: `${subjectColor(a.subject)}33`, color: subjectColor(a.subject) }}>{subjectLabel(a.subject)}</span>)}</div>
                 </td>
                 <td className="text-slate-300">
                   <div className="flex flex-wrap gap-1 max-w-md">
-                    {t.classes.length === 0 && '-'}
-                    {t.classes.map((cid) => {
+                    {[...new Set(assignmentsFor(t).flatMap((a) => a.classes))].length === 0 && '-'}
+                    {[...new Set(assignmentsFor(t).flatMap((a) => a.classes))].map((cid) => {
                       const c = classById.get(cid);
                       return c ? <span key={cid} className="px-2 py-0.5 rounded-md bg-slate-700 text-xs">{c.grade} {sectionLabel(c.section)}</span> : null;
                     })}

@@ -7,12 +7,18 @@ export interface ClassRow {
   created_at?: string;
 }
 
+export interface TeacherAssignment {
+  subject: string;
+  classes: string[];
+}
+
 export interface Teacher {
   id: string;
   name: string;
   subject: string;
   phone: string | null;
   classes: string[];
+  assignments?: TeacherAssignment[];
   created_at?: string;
 }
 
