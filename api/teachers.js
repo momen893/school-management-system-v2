@@ -310,6 +310,18 @@ export default async function handler(req, res) {
       if (!(await validate(sid, t, res))) return;
       const { data: before } = await supabase.from(T.teachers).select('*').eq('school_id', sid).eq('id', id).maybeSingle();
       if (!before) return res.status(404).json({ error: 'المدرس غير موجود' });
+      const { data: scheduledEntries, error: scheduledError } = await supabase.from(T.entries)
+        .select('subject,class_id').eq('school_id', sid).eq('teacher_id', id);
+      if (scheduledError) throw scheduledError;
+      for (const entry of scheduledEntries || []) {
+        const assignment = t.assignments.find((item) => item.subject === entry.subject);
+        if (!assignment || (assignment.classes.length && !assignment.classes.includes(entry.class_id))) {
+          return res.status(409).json({
+            error: 'لا يمكن حذف مادة أو رفع إسناد صف عنها وهي مستخدمة في الجدول. غيّر حصص هذه المادة أولاً ثم عدّل توزيع المدرس.',
+            field: 'assignments',
+          });
+        }
+      }
       const { assignments, ...legacy } = t;
       const { data, error } = await supabase.from(T.teachers).update(legacy).eq('school_id', sid).eq('id', id).select().single();
       if (error) throw error;
