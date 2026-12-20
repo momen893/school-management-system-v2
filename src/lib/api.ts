@@ -108,6 +108,10 @@ async function queueOfflineMutation<T>(path: string, method: string, inputBody: 
     if (method === 'POST') body.id = body.id || makeOfflineId('t_off_');
     else baseRecord = cached.data.teachers.find((item: any) => String(item.id) === String(body.id));
     if (method !== 'POST' && !baseRecord) throw new ApiError('المدرس غير موجود في النسخة المحلية.', 404, null);
+    const teacherAssignments = Array.isArray(body.assignments) && body.assignments.length ? body.assignments : [{ subject: body.subject, classes: body.classes || [] }];
+    body.assignments = teacherAssignments;
+    body.classes = [...new Set(teacherAssignments.flatMap((item: any) => item.classes || []).map(String))];
+    body.subject = teacherAssignments[0]?.subject || body.subject || '';
     localResponse = method === 'DELETE' ? { ok: true, offline: true, queued: true } : { ...baseRecord, ...body, created_at: baseRecord?.created_at || now };
   } else if (path === '/api/classes') {
     if (method === 'POST') {
@@ -123,7 +127,7 @@ async function queueOfflineMutation<T>(path: string, method: string, inputBody: 
     if (method === 'PUT' && cached.data.subjects.some((item: any) => String(item.key) !== String(body.key) && String(item.label).trim() === String(body.label || '').trim())) throw new ApiError('يوجد مادة أخرى بالاسم نفسه.', 409, null);
     if (method === 'DELETE') {
       const usedInEntries = cached.data.entries.filter((item: any) => String(item.subject) === String(body.key)).length;
-      const usedByTeachers = cached.data.teachers.filter((item: any) => String(item.subject) === String(body.key)).length;
+      const usedByTeachers = cached.data.teachers.filter((item: any) => item.assignments?.length ? item.assignments.some((assignment: any) => String(assignment.subject) === String(body.key)) : String(item.subject) === String(body.key)).length;
       if (usedInEntries || usedByTeachers) throw new ApiError('لا يمكن حذف المادة لأنها مرتبطة بجدول أو مدرس. غيّر ارتباطاتها أولاً.', 409, null);
     }
     if (method !== 'POST') baseRecord = cached.data.subjects.find((item: any) => String(item.key) === String(body.key));
@@ -173,13 +177,22 @@ async function queueOfflineScheduleWrite<T>(accountId: string, method: string, b
 
   const previous = await listQueuedOperations(accountId);
   const compareText = (a: string, b: string) => a < b ? -1 : a > b ? 1 : 0;
-  const normalize = (rows: any[]) => rows.map((entry: any) => ({
-    day: String(entry.day), period: Number(entry.period), teacher_id: String(entry.teacher_id), subject: entry.subject || cached.data.teachers.find((teacher: any) => teacher.id === entry.teacher_id)?.subject || null,
+  const fallbackSubject = (teacherId: string, classId: string) => {
+    const teacher = cached.data.teachers.find((item: any) => String(item.id) === String(teacherId));
+    if (!teacher) return null;
+    const assignments = Array.isArray(teacher.assignments) && teacher.assignments.length
+      ? teacher.assignments
+      : [{ subject: teacher.subject, classes: teacher.classes || [] }];
+    const available = assignments.filter((item: any) => !item.classes?.length || item.classes.includes(classId));
+    return available.length === 1 ? available[0].subject : assignments.length === 1 ? assignments[0].subject : null;
+  };
+  const normalize = (rows: any[], classId: string) => rows.map((entry: any) => ({
+    day: String(entry.day), period: Number(entry.period), teacher_id: String(entry.teacher_id), subject: entry.subject || fallbackSubject(String(entry.teacher_id), classId),
   })).sort((a: any, b: any) => compareText(a.day, b.day) || a.period - b.period || compareText(a.teacher_id, b.teacher_id) || compareText(String(a.subject || ''), String(b.subject || '')));
   const baseEntries = new Map<string, any[]>();
   for (const classId of classIds) {
     const prior = previous.find((item) => item.schoolId === cached.schoolId && item.body?.class_id === classId);
-    baseEntries.set(classId, prior?.body?.base_entries || normalize(cached.data.entries.filter((entry: any) => entry.class_id === classId)));
+    baseEntries.set(classId, prior?.body?.base_entries || normalize(cached.data.entries.filter((entry: any) => entry.class_id === classId), classId));
   }
 
   const updatedData = applyScheduleChange(cached.data, method, body, cached.schoolId);
@@ -193,7 +206,7 @@ async function queueOfflineScheduleWrite<T>(accountId: string, method: string, b
     body: {
       action: 'bulk' as const,
       class_id: classId,
-      entries: normalize(updatedData.entries.filter((entry: any) => entry.class_id === classId)),
+      entries: normalize(updatedData.entries.filter((entry: any) => entry.class_id === classId), classId),
       base_entries: baseEntries.get(classId) || [],
     },
     createdAt: new Date().toISOString(),
