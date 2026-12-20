@@ -13,11 +13,16 @@ export default async function handler(req, res) {
     if (req.method === 'GET') {
       let query = supabase.from(T.subjects).select('*').eq('school_id', sid);
       if (ctx.restrictedTeacher) {
-        const { data: teacher, error: teacherError } = await supabase.from(T.teachers).select('subject')
-          .eq('school_id', sid).eq('id', ctx.account.teacher_id || '__none__').maybeSingle();
+        const { data: assignments, error: teacherError } = await supabase.from(T.teacherSubjects).select('subject_key')
+          .eq('school_id', sid).eq('teacher_id', ctx.account.teacher_id || '__none__');
         if (teacherError) throw teacherError;
-        if (!teacher?.subject) return res.status(200).json([]);
-        query = query.eq('key', teacher.subject);
+        const keys = (assignments || []).map((item) => item.subject_key);
+        if (!keys.length) {
+          const { data: legacy } = await supabase.from(T.teachers).select('subject').eq('school_id', sid).eq('id', ctx.account.teacher_id || '__none__').maybeSingle();
+          if (legacy?.subject) keys.push(legacy.subject);
+        }
+        if (!keys.length) return res.status(200).json([]);
+        query = query.in('key', keys);
       }
       const { data, error } = await query.order('sort_order');
       if (error) throw error;

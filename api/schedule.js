@@ -4,14 +4,25 @@ import { checkProposed, describePairs, detectConflicts } from './_conflicts.js';
 import { notifyTeachersOfScheduleChange } from './_notifications.js';
 
 async function loadContext(sid) {
-  const [entries, classes, teachers, subjects] = await Promise.all([
+  const [entries, classes, teachers, teacherAssignments, subjects] = await Promise.all([
     supabase.from(T.entries).select('*').eq('school_id', sid).range(0, 4999),
     supabase.from(T.classes).select('*').eq('school_id', sid),
     supabase.from(T.teachers).select('id,name,subject,classes').eq('school_id', sid),
+    supabase.from(T.teacherSubjects).select('teacher_id,subject_key,classes').eq('school_id', sid),
     supabase.from(T.subjects).select('key,label,grades').eq('school_id', sid),
   ]);
-  for (const r of [entries, classes, teachers, subjects]) if (r.error) throw r.error;
-  return { sid, entries: entries.data, classes: classes.data, teachers: teachers.data, subjects: subjects.data };
+  for (const r of [entries, classes, teachers, teacherAssignments, subjects]) if (r.error) throw r.error;
+  const assignmentMap = new Map();
+  for (const row of teacherAssignments.data || []) {
+    const list = assignmentMap.get(row.teacher_id) || [];
+    list.push({ subject: row.subject_key, classes: Array.isArray(row.classes) ? row.classes : [] });
+    assignmentMap.set(row.teacher_id, list);
+  }
+  const teacherRows = (teachers.data || []).map((teacher) => ({
+    ...teacher,
+    assignments: assignmentMap.get(teacher.id) || [{ subject: teacher.subject, classes: Array.isArray(teacher.classes) ? teacher.classes : [] }],
+  }));
+  return { sid, entries: entries.data, classes: classes.data, teachers: teacherRows, subjects: subjects.data };
 }
 
 /** Subject must belong to this school and be offered for the class grade (empty grades = all grades) */
@@ -20,6 +31,16 @@ function subjectError(ctx, subjectKey, cls) {
   if (!s) return 'المادة المختارة غير موجودة في مواد المدرسة';
   const grades = Array.isArray(s.grades) ? s.grades : [];
   if (grades.length && !grades.includes(cls.grade)) return `مادة «${s.label}» غير مقررة على الصف ${cls.grade} (مقررة على: ${grades.join('، ')})`;
+  return null;
+}
+
+function teacherAssignmentError(teacher, subjectKey, cls) {
+  const assignments = Array.isArray(teacher.assignments) ? teacher.assignments : [{ subject: teacher.subject, classes: teacher.classes || [] }];
+  const assignment = assignments.find((item) => item.subject === subjectKey);
+  if (!assignment) return 'هذا المدرس غير مسند لتدريس المادة المختارة';
+  if (Array.isArray(assignment.classes) && assignment.classes.length && !assignment.classes.includes(cls.id)) {
+    return 'هذا المدرس غير مسند لهذه المادة في الصف والشعبة المحددين';
+  }
   return null;
 }
 
@@ -62,6 +83,8 @@ function evaluateSingle(ctx, input) {
   const subjectKey = String(input.subject || teacher.subject || '');
   const sErr = subjectError(ctx, subjectKey, cls);
   if (sErr) return { status: 400, body: { error: sErr, field: 'subject', conflicts: [] } };
+  const assignmentErr = teacherAssignmentError(teacher, subjectKey, cls);
+  if (assignmentErr) return { status: 400, body: { error: assignmentErr, field: 'subject', conflicts: [] } };
 
   const removed = new Set();
   if (current) removed.add(current.id);
@@ -142,8 +165,11 @@ export default async function handler(req, res) {
         if (!validSlot(day, period)) return res.status(400).json({ error: 'يوجد يوم أو رقم حصة غير صحيح في الجدول' });
         const teacher = ctx.teachers.find((t) => t.id === e.teacher_id);
         if (!teacher) return res.status(400).json({ error: `مدرس غير صالح في ${day} الحصة ${period}` });
-        const se = subjectError(ctx, String(e.subject || teacher.subject), cls);
+        const selectedSubject = String(e.subject || teacher.subject);
+        const se = subjectError(ctx, selectedSubject, cls);
         if (se) return res.status(400).json({ error: `${day} الحصة ${period}: ${se}` });
+        const assignmentErr = teacherAssignmentError(teacher, selectedSubject, cls);
+        if (assignmentErr) return res.status(400).json({ error: `${day} الحصة ${period}: ${assignmentErr}` });
         const k = `${day}|${period}`;
         if (seen.has(k)) return res.status(400).json({ error: `تكرار في ${day} الحصة ${period}` });
         seen.add(k);
