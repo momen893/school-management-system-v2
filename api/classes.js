@@ -30,13 +30,15 @@ export default async function handler(req, res) {
     if (req.method === 'GET') {
       let query = supabase.from(T.classes).select('*').eq('school_id', sid);
       if (ctx.restrictedTeacher) {
-        const [teacher, entries] = await Promise.all([
+        const [teacher, entries, assignments] = await Promise.all([
           supabase.from(T.teachers).select('classes').eq('school_id', sid).eq('id', ctx.account.teacher_id || '__none__').maybeSingle(),
           supabase.from(T.entries).select('class_id').eq('school_id', sid).eq('teacher_id', ctx.account.teacher_id || '__none__'),
+          supabase.from(T.teacherSubjects).select('classes').eq('school_id', sid).eq('teacher_id', ctx.account.teacher_id || '__none__'),
         ]);
         if (teacher.error) throw teacher.error;
         if (entries.error) throw entries.error;
-        const ids = [...new Set([...(teacher.data?.classes || []), ...(entries.data || []).map((entry) => entry.class_id)])];
+        if (assignments.error) throw assignments.error;
+        const ids = [...new Set([...(teacher.data?.classes || []), ...(assignments.data || []).flatMap((item) => item.classes || []), ...(entries.data || []).map((entry) => entry.class_id)])];
         if (!ids.length) return res.status(200).json([]);
         query = query.in('id', ids);
       }
@@ -87,6 +89,17 @@ export default async function handler(req, res) {
       for (const t of teachers || []) {
         if (Array.isArray(t.classes) && t.classes.includes(id)) {
           await supabase.from(T.teachers).update({ classes: t.classes.filter((c) => c !== id) }).eq('school_id', sid).eq('id', t.id);
+        }
+      }
+      const { data: teacherAssignments, error: assignmentReadError } = await supabase.from(T.teacherSubjects)
+        .select('teacher_id,subject_key,classes').eq('school_id', sid);
+      if (assignmentReadError) throw assignmentReadError;
+      for (const assignment of teacherAssignments || []) {
+        if (Array.isArray(assignment.classes) && assignment.classes.includes(id)) {
+          const { error: assignmentUpdateError } = await supabase.from(T.teacherSubjects).update({
+            classes: assignment.classes.filter((classId) => classId !== id),
+          }).eq('school_id', sid).eq('teacher_id', assignment.teacher_id).eq('subject_key', assignment.subject_key);
+          if (assignmentUpdateError) throw assignmentUpdateError;
         }
       }
       const { error } = await supabase.from(T.classes).delete().eq('school_id', sid).eq('id', id);
