@@ -1,6 +1,6 @@
 import supabase from './db-client.js';
 import { cors, requireUser, sendError, logActivity, requireAdminWrite, T } from './_shared.js';
-import { sendNotificationPush } from './_notifications.js';
+import { sendNotificationPush, notifyTeachersOfScheduleChange } from './_notifications.js';
 
 function clean(body) {
   return {
@@ -249,6 +249,12 @@ export default async function handler(req, res) {
         await supabase.from(T.entries).update({ subject: t.subject }).eq('school_id', sid).eq('teacher_id', id).eq('subject', before.subject);
       }
       await logActivity(ctx, `تعديل بيانات المدرس: ${t.name}`, 'teacher');
+      const profileChanged = before.name !== t.name || before.subject !== t.subject || String(before.phone || '') !== String(t.phone || '') || JSON.stringify(before.classes || []) !== JSON.stringify(t.classes || []);
+      if (profileChanged) {
+        try {
+          await notifyTeachersOfScheduleChange(sid, ctx.account.id, [id], 'قام مدير المدرسة بتحديث بياناتك الدراسية. افتح حسابك للاطلاع على المعلومات المحدّثة.');
+        } catch (noticeError) { console.error('Teacher profile notification failed:', noticeError); }
+      }
       return res.status(200).json(data);
     }
 

@@ -174,7 +174,17 @@ export default async function handler(req, res) {
       }
       await logActivity(user, `تحديث الجدول الأسبوعي لـ ${classFullLabel(cls)} (${rows.length} حصة)`, 'schedule');
       try {
-        await notifyTeachersOfScheduleChange(sid, user.account.id, [...old.map((entry) => entry.teacher_id), ...proposed.map((entry) => entry.teacher_id)], 'تم تحديث جدول ' + classFullLabel(cls) + '. افتح حسابك لمراجعة حصصك.');
+        const oldBySlot = new Map(old.map((entry) => [`${entry.day}|${entry.period}`, entry]));
+        const newBySlot = new Map(proposed.map((entry) => [`${entry.day}|${entry.period}`, entry]));
+        const changedTeacherIds = new Set();
+        for (const slot of new Set([...oldBySlot.keys(), ...newBySlot.keys()])) {
+          const before = oldBySlot.get(slot);
+          const after = newBySlot.get(slot);
+          if (before && after && before.teacher_id === after.teacher_id && String(before.subject || '') === String(after.subject || '')) continue;
+          if (before?.teacher_id) changedTeacherIds.add(before.teacher_id);
+          if (after?.teacher_id) changedTeacherIds.add(after.teacher_id);
+        }
+        await notifyTeachersOfScheduleChange(sid, user.account.id, [...changedTeacherIds], 'تم تحديث حصصك ضمن جدول ' + classFullLabel(cls) + '. افتح حسابك لمراجعة جدولك.');
       } catch (noticeError) { console.error('Schedule notification failed:', noticeError); }
       return res.status(200).json({ ok: true, count: rows.length });
     }
@@ -218,7 +228,11 @@ export default async function handler(req, res) {
         'schedule',
       );
       try {
-        await notifyTeachersOfScheduleChange(sid, user.account.id, [current?.teacher_id, slotOwner?.teacher_id, row.teacher_id], 'تم تعديل حصة في ' + classFullLabel(cls) + ' يوم ' + row.day + '، الحصة ' + row.period + '. افتح حسابك لمراجعة الجدول.');
+        const previous = current || slotOwner;
+        const changed = !previous || previous.class_id !== row.class_id || previous.teacher_id !== row.teacher_id || previous.day !== row.day || Number(previous.period) !== row.period || String(previous.subject || '') !== String(row.subject || '');
+        if (changed) {
+          await notifyTeachersOfScheduleChange(sid, user.account.id, [previous?.teacher_id, row.teacher_id], 'تم تعديل حصة تخص جدولك في ' + classFullLabel(cls) + ' يوم ' + row.day + '، الحصة ' + row.period + '. افتح حسابك لمراجعة الجدول.');
+        }
       } catch (noticeError) { console.error('Schedule notification failed:', noticeError); }
       return res.status(current ? 200 : 201).json(saved);
     }
