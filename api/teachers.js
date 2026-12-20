@@ -282,8 +282,9 @@ export default async function handler(req, res) {
         grouped.set(row.teacher_id, list);
       }
       return res.status(200).json(rows.map((row) => {
-        const own = grouped.get(row.id) || [{ subject: row.subject, classes: Array.isArray(row.classes) ? row.classes : [] }];
-        return { ...row, assignments: own, classes: [...new Set(own.flatMap((item) => item.classes))], subject: own[0]?.subject || row.subject };
+        const own = (grouped.get(row.id) || [{ subject: row.subject, classes: Array.isArray(row.classes) ? row.classes : [] }])
+          .sort((a, b) => Number(b.subject === row.subject) - Number(a.subject === row.subject));
+        return { ...row, assignments: own, classes: [...new Set(own.flatMap((item) => item.classes))], subject: row.subject || own[0]?.subject };
       }));
     }
 

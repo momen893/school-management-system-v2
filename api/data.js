@@ -30,8 +30,9 @@ export default async function handler(req, res) {
       assignmentMap.set(row.teacher_id, list);
     }
     let teacherRows = teachers.data.map((t) => {
-      const assignments = assignmentMap.get(t.id) || [{ subject: t.subject, classes: Array.isArray(t.classes) ? t.classes : [] }];
-      return { ...t, assignments, subject: assignments[0]?.subject || t.subject, classes: [...new Set(assignments.flatMap((item) => item.classes))] };
+      const assignments = (assignmentMap.get(t.id) || [{ subject: t.subject, classes: Array.isArray(t.classes) ? t.classes : [] }])
+        .sort((a, b) => Number(b.subject === t.subject) - Number(a.subject === t.subject));
+      return { ...t, assignments, subject: t.subject || assignments[0]?.subject, classes: [...new Set(assignments.flatMap((item) => item.classes))] };
     });
     let classRows = classes.data;
     let subjectRows = subjects.data;
