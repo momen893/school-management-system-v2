@@ -1,5 +1,5 @@
 # Multi-subject teacher preview QA notes
 
-Latest implementation revision: `fb6ccdfadb30729ed101f6fe176e3642de1b9558`.
+Latest implementation revision: `84969b88b305b04a5f40374d10e5548267d3efcb`.
 
-The preview includes the subject assignment model in the admin editor, schedule cell editor, bulk schedule editor, teacher portal, PDF exports, subject management, backup/restore, class deletion, and offline queue. The branch-scoped Vercel environment uses the isolated staging Supabase project.
+The preview includes the multi-subject teacher model in admin management, per-cell and bulk timetables, teacher portal, PDF exports, subject management, backups/restores, class deletion, and offline editing/synchronization. Vercel preview and the Windows preview workflow use the isolated staging Supabase project.
