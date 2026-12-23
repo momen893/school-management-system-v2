@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from 'react';
 import { Link, Navigate, useNavigate } from 'react-router-dom';
-import { School } from 'lucide-react';
+import { GraduationCap, School } from 'lucide-react';
 import supabase from '../lib/supabase';
 import { api, ApiError } from '../lib/api';
 import { useAuth } from '../contexts/AuthContext';
@@ -53,9 +53,10 @@ export default function Register() {
 
   return (
     <div className="login-container">
+      <div className="auth-hero"><GraduationCap size={180} strokeWidth={1} /><h2>إدارة ذكية</h2><p>لمدرسة أفضل</p></div>
       <div className="login-box" style={{ maxWidth: 480 }}>
         <div className="text-center mb-6">
-          <div className="w-16 h-16 mx-auto mb-3 rounded-2xl bg-gradient-to-br from-emerald-500 to-teal-600 flex items-center justify-center">
+          <div className="w-16 h-16 mx-auto mb-3 rounded-2xl bg-gradient-to-br from-blue-500 to-blue-800 flex items-center justify-center">
             <School className="w-8 h-8 text-white" />
           </div>
           <h1 className="text-2xl font-bold text-white mb-1">تسجيل مدرسة جديدة</h1>
@@ -75,7 +76,7 @@ export default function Register() {
           </button>
         </form>
         <p className="text-center text-slate-400 text-sm mt-5">
-          لديك حساب؟ <Link to="/login" className="text-emerald-400 hover:underline">تسجيل الدخول</Link>
+          لديك حساب؟ <Link to="/login" className="text-blue-300 hover:underline">تسجيل الدخول</Link>
         </p>
       </div>
     </div>
