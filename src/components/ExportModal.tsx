@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Download, Loader2, Printer, ZoomIn, ZoomOut } from 'lucide-react';
+import { Download, FileText, Loader2, Printer, ZoomIn, ZoomOut } from 'lucide-react';
 import Modal from './Modal';
 import { useData } from '../contexts/DataContext';
 import { useToast } from '../contexts/ToastContext';
 import { buildDocument, downloadPdf, printHtml, sheetCount, type SheetSpec } from '../lib/print';
+import { downloadWord } from '../lib/word';
 
 export default function ExportModal({
   open,
@@ -55,8 +56,27 @@ export default function ExportModal({
       await downloadPdf(html, filename, (d, t) => setBusy(`جارٍ إنشاء PDF (${d}/${t})...`));
       toast(`تم تنزيل ملف PDF (${pages} صفحة)`, 'success');
     } catch (e: any) {
+      console.error('[PDF] direct download failed:', e);
+      try {
+        toast('التنزيل المباشر ما اشتغل، فتحنا نافذة الطباعة — اختار «حفظ كـ PDF»', 'warning');
+        await printHtml(html);
+      } catch (e2: any) {
+        console.error('[PDF] print fallback failed:', e2);
+        toast('تعذر إنشاء ملف PDF: ' + (e2?.message || ''), 'error');
+      }
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const onWord = async () => {
+    setBusy('جارٍ إنشاء Word...');
+    try {
+      await downloadWord(html, filename);
+      toast(`تم تنزيل ملف Word (${pages} صفحة)`, 'success');
+    } catch (e: any) {
       console.error(e);
-      toast('تعذر إنشاء ملف PDF: ' + (e?.message || ''), 'error');
+      toast('تعذر إنشاء ملف Word: ' + (e?.message || ''), 'error');
     } finally {
       setBusy(null);
     }
@@ -93,16 +113,20 @@ export default function ExportModal({
         <div ref={wrap} className="rounded-xl overflow-hidden border border-slate-600 bg-slate-300">
           {open && <iframe ref={frame} title="معاينة PDF" srcDoc={html} onLoad={applyZoom} className="w-full block" style={{ height: '62vh', border: 0 }} />}
         </div>
-        <div className="flex flex-col sm:flex-row gap-3">
-          <button type="button" disabled={!!busy} onClick={onPdf} className="btn-primary flex-1 py-3 rounded-xl text-white font-semibold flex items-center justify-center gap-2 disabled:opacity-60">
+        <div className="flex flex-wrap gap-3">
+          <button type="button" disabled={!!busy} onClick={onPdf} className="btn-primary flex-1 min-w-[150px] py-3 rounded-xl text-white font-semibold flex items-center justify-center gap-2 disabled:opacity-60">
             {busy?.includes('PDF') ? <Loader2 className="w-5 h-5 animate-spin" /> : <Download className="w-5 h-5" />}
             {busy?.includes('PDF') ? busy : 'تنزيل PDF'}
           </button>
-          <button type="button" disabled={!!busy} onClick={onPrint} className="flex-1 py-3 rounded-xl bg-blue-600 hover:bg-blue-500 text-white font-semibold flex items-center justify-center gap-2 transition disabled:opacity-60">
+          <button type="button" disabled={!!busy} onClick={onWord} className="flex-1 min-w-[150px] py-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-semibold flex items-center justify-center gap-2 transition disabled:opacity-60">
+            {busy?.includes('Word') ? <Loader2 className="w-5 h-5 animate-spin" /> : <FileText className="w-5 h-5" />}
+            {busy?.includes('Word') ? busy : 'تنزيل Word'}
+          </button>
+          <button type="button" disabled={!!busy} onClick={onPrint} className="flex-1 min-w-[140px] py-3 rounded-xl bg-blue-600 hover:bg-blue-500 text-white font-semibold flex items-center justify-center gap-2 transition disabled:opacity-60">
             <Printer className="w-5 h-5" />
             طباعة مباشرة
           </button>
-          <button type="button" onClick={onClose} className="sm:w-32 py-3 rounded-xl bg-slate-600 hover:bg-slate-500 text-white font-semibold transition">
+          <button type="button" onClick={onClose} className="sm:w-28 py-3 rounded-xl bg-slate-600 hover:bg-slate-500 text-white font-semibold transition">
             إغلاق
           </button>
         </div>
