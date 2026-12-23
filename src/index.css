@@ -262,3 +262,6 @@ header.sticky{background:#030a24cc}
 .auth-hero h2{font-size:32px;font-weight:800}.auth-hero p{color:#b8c9f5;font-size:18px}
 @media(max-width:900px){.auth-hero{display:none}}
 }
+
+/* Blue buttons */
+@media screen { button.bg-emerald-500,a.bg-emerald-500,button.bg-emerald-600,a.bg-emerald-600{background-color:#0f6cf5;box-shadow:0 0 12px #1a6bff66} }
