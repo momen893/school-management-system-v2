@@ -346,30 +346,74 @@ export function sheetCount(html: string) {
   return (html.match(/class="sheet(?:\s[^"]*)?"/g) || []).length;
 }
 
-function loadIframe(html: string, style: string): Promise<HTMLIFrameElement> {
-  return new Promise((resolve) => {
+function loadIframe(
+  html: string,
+  style: string,
+  opts?: { timeoutMs?: number; offline?: boolean },
+): Promise<HTMLIFrameElement> {
+  return new Promise((resolve, reject) => {
     const iframe = document.createElement('iframe');
     iframe.setAttribute('aria-hidden', 'true');
     iframe.style.cssText = style;
+    let settled = false;
+    const timer = setTimeout(() => {
+      if (settled) return;
+      settled = true;
+      iframe.remove();
+      reject(new Error('انتهت مهلة تحميل المعاينة'));
+    }, opts?.timeoutMs ?? 10000);
     iframe.onload = async () => {
-      const doc = iframe.contentDocument!;
+      if (settled) return;
+      const doc = iframe.contentDocument;
       try {
-        await Promise.all([doc.fonts.load('400 12px Tajawal'), doc.fonts.load('700 12px Tajawal'), doc.fonts.load('800 12px Tajawal')]);
-        await doc.fonts.ready;
-      } catch {
-        /* fonts best effort */
+        if (!doc) throw new Error('تعذر قراءة مستند المعاينة');
+        if (!opts?.offline) {
+          await Promise.race([
+            Promise.all([
+              doc.fonts.load('400 12px Tajawal'),
+              doc.fonts.load('700 12px Tajawal'),
+              doc.fonts.load('800 12px Tajawal'),
+              doc.fonts.ready,
+            ]).catch(() => undefined),
+            new Promise((r) => setTimeout(r, 1500)),
+          ]);
+        }
+        settled = true;
+        clearTimeout(timer);
+        setTimeout(() => resolve(iframe), 150);
+      } catch (e) {
+        settled = true;
+        clearTimeout(timer);
+        iframe.remove();
+        reject(e);
       }
-      setTimeout(() => resolve(iframe), 250);
+    };
+    iframe.onerror = () => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      iframe.remove();
+      reject(new Error('تعذر تحميل المعاينة'));
     };
     document.body.appendChild(iframe);
-    iframe.srcdoc = html;
+    iframe.srcdoc = opts?.offline
+      ? html.replace(/<link[^>]*fonts\.(googleapis|gstatic)\.com[^>]*>/gi, '')
+      : html;
   });
 }
 
 export async function downloadPdf(html: string, filename: string, onProgress?: (done: number, total: number) => void) {
   const [{ jsPDF }, h2c] = await Promise.all([import('jspdf'), import('html2canvas-pro')]);
   const html2canvas = h2c.default;
-  const iframe = await loadIframe(html.replace('<body class=""', '<body class="pdf"'), 'position:fixed;left:-12000px;top:0;width:820px;height:1200px;border:0;');
+  const safeHtml = html
+    .replace('<body class=""', '<body class="pdf"')
+    .replace(/<link[^>]*fonts\.(googleapis|gstatic)\.com[^>]*>/gi, '')
+    .replace(/'Tajawal',\s*/g, '');
+  const iframe = await loadIframe(
+    safeHtml,
+    'position:fixed;left:-12000px;top:0;width:820px;height:1200px;border:0;',
+    { offline: true, timeoutMs: 10000 },
+  );
   try {
     const doc = iframe.contentDocument!;
     const sheets = Array.from(doc.querySelectorAll<HTMLElement>('.sheet'));
@@ -377,14 +421,19 @@ export async function downloadPdf(html: string, filename: string, onProgress?: (
     const pdf = new jsPDF({ orientation: firstAll ? 'landscape' : 'portrait', unit: 'mm', format: firstAll ? 'a3' : 'a4', compress: true });
     for (let i = 0; i < sheets.length; i++) {
       const isAll = sheets[i].classList.contains('all-sheet');
-      const canvas = await html2canvas(sheets[i], { scale: 2.2, backgroundColor: '#ffffff', logging: false, useCORS: true });
-      const img = canvas.toDataURL('image/jpeg', 0.93);
+      const canvas = await html2canvas(sheets[i], {
+        scale: isAll ? 1.1 : 1.5,
+        backgroundColor: '#ffffff',
+        logging: false,
+        useCORS: false,
+      });
+      const img = canvas.toDataURL('image/jpeg', 0.9);
       if (i > 0) pdf.addPage(isAll ? 'a3' : 'a4', isAll ? 'landscape' : 'portrait');
-      pdf.addImage(img, 'JPEG', 0, 0, isAll ? 420 : 210, isAll ? 297 : 297, undefined, 'FAST');
+      pdf.addImage(img, 'JPEG', 0, 0, isAll ? 420 : 210, 297, undefined, 'FAST');
       onProgress?.(i + 1, sheets.length);
     }
-    pdf.setProperties({ title: filename.replace(/\.pdf$/, ''), creator: 'School Management System' });
-    pdf.save(filename.endsWith('.pdf') ? filename : `${filename}.pdf`);
+    pdf.setProperties({ title: filename.replace(/\.pdf$/i, ''), creator: 'School Management System' });
+    pdf.save(filename.toLowerCase().endsWith('.pdf') ? filename : filename + '.pdf');
   } finally {
     iframe.remove();
   }
