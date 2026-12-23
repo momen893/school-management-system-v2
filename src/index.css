@@ -239,3 +239,26 @@ option, optgroup { background: #0f172a; color: #f1f5f9; }
   .unified-schedule-table .unified-period-head, .unified-schedule-table .unified-period-cell { min-width: 88px; width: 88px; }
   .unified-slot { min-height: 54px; padding: 5px 3px; }
 }
+
+/* Preview theme */
+@media screen {
+:root{--bg-primary:#030a24;--bg-secondary:#0a1845;--bg-card:#112763;--accent:#1488ff;--accent-light:#6fc0ff;--border:#2b4c9e;--text-secondary:#9db3e8;
+--color-slate-500:#7189c4;--color-slate-600:#27448f;--color-slate-700:#17326f;--color-slate-800:#0c1c4d;--color-slate-900:#050e2e}
+body{background:linear-gradient(#030a24cc,#030a24e6),url('/school-bg.svg') center/cover fixed #030a24}
+.sidebar{background:linear-gradient(180deg,#0e2260,#05102f);border-left:1px solid #2b5bd6;box-shadow:0 0 24px #1457ff44}
+.sidebar-item{border-radius:14px}.sidebar-item::before{display:none}.sidebar-item:hover{background:#12347f66}
+.sidebar-item.active{background:linear-gradient(90deg,#0a4fe0,#1488ff);box-shadow:0 0 18px #1280ff}.sidebar-item.active svg{color:#fff}
+header.sticky{background:#030a24cc}
+.card,.card.card-static{background:linear-gradient(160deg,#0e2260dd,#07133add);border:1px solid #2b5bd6aa;box-shadow:0 0 22px #1457ff30,inset 0 0 24px #2461ff18}
+.card.card-static:hover{box-shadow:0 0 26px #1457ff55,inset 0 0 24px #2461ff18;border-color:#3b8cff}
+.table-container,.modal-content,.unified-schedule-container{background:#081541;border-color:#2b5bd6aa;box-shadow:0 0 22px #1457ff30}
+.table-container tr:hover td{background:#1488ff14}
+.btn-primary{background:linear-gradient(135deg,#1488ff,#0a46d6);box-shadow:0 0 14px #1a6bff66}
+.btn-primary:hover:not(:disabled){box-shadow:0 0 26px #1488ff}
+.form-input,.form-select{background:#06113a;border-color:#2b5bd6;border-radius:14px}
+.login-container{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:56px;padding:20px;min-height:100vh;background:linear-gradient(#030a2466,#030a24aa),url('/school-bg.svg') center/cover}
+.login-box{background:#0a1845d9;border:1px solid #2b5bd6;border-radius:28px;backdrop-filter:blur(14px);box-shadow:0 0 50px #1457ff66,inset 0 0 30px #2461ff22}
+.auth-hero{text-align:center;max-width:380px;color:#eef3ff}.auth-hero svg{margin:auto;color:#4d9bff;fill:#0c2a7a;filter:drop-shadow(0 0 24px #1f7bff)}
+.auth-hero h2{font-size:32px;font-weight:800}.auth-hero p{color:#b8c9f5;font-size:18px}
+@media(max-width:900px){.auth-hero{display:none}}
+}

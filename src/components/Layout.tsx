@@ -9,7 +9,6 @@ import {
   LayoutGrid,
   LogOut,
   Menu,
-  School,
   Search,
   Settings,
   Upload,
@@ -95,8 +94,8 @@ export default function Layout() {
       <aside className={'sidebar fixed right-0 top-0 h-screen w-64 z-50 flex flex-col ' + (open ? 'open' : '')}>
         <div className="p-6 border-b border-slate-700">
           <div className="flex items-center gap-3">
-            <div className="w-12 h-12 rounded-xl bg-gradient-to-br from-emerald-500 to-teal-600 flex items-center justify-center shrink-0"><School className="w-6 h-6 text-white" /></div>
-            <div className="min-w-0"><h2 className="font-bold text-lg text-white truncate">نظام المدرسة</h2><p className="text-xs text-slate-400 truncate">{schoolName}</p></div>
+            <div className="w-12 h-12 rounded-xl bg-gradient-to-br from-blue-500 to-blue-800 flex items-center justify-center shrink-0"><span className="text-2xl">🎓</span></div>
+            <div className="min-w-0"><h2 className="font-bold text-lg text-white truncate">School Management</h2><p className="text-xs text-slate-400 truncate">{schoolName}</p></div>
           </div>
         </div>
         <nav className="flex-1 py-4 overflow-y-auto">
@@ -119,6 +118,7 @@ export default function Layout() {
             </ul>
           </div>
         </nav>
+        <p className="hidden lg:block text-center text-sm py-3">📖<br />معاً نحو<br />تعليم أفضل 💜</p>
         <div className="p-4 border-t border-slate-700 text-xs text-slate-400 truncate">
           {me ? <><span className="text-slate-200 font-medium">{me.full_name}</span> • {ROLE_LABELS[me.role]}<br /><span dir="ltr">@{me.username}</span></> : user?.email}
         </div>
@@ -127,7 +127,7 @@ export default function Layout() {
         <header className="sticky top-0 z-40 bg-slate-900/80 backdrop-blur-lg border-b border-slate-700/50">
           <div className="flex items-center justify-between px-4 lg:px-8 py-4 gap-3">
             <button onClick={() => setOpen((o) => !o)} className="mobile-menu-btn p-2 rounded-lg hover:bg-slate-700" type="button" aria-label="فتح القائمة"><Menu className="w-6 h-6" /></button>
-            {!restrictedTeacher && <div className="flex-1 max-w-md"><div className="relative"><input type="text" value={q} onChange={(e) => onSearch(e.target.value)} className="form-input pl-10" placeholder="بحث سريع عن مدرس أو مادة..." /><Search className="absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 text-slate-400" /></div></div>}
+            {!restrictedTeacher && <div className="flex-1 max-w-md"><div className="relative"><input type="text" value={q} onChange={(e) => onSearch(e.target.value)} className="form-input pl-10" placeholder="البحث في النظام..." /><Search className="absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 text-slate-400" /></div></div>}
             <div className="flex items-center gap-4">
               <span className="hidden sm:inline badge badge-success max-w-[220px] truncate">{schoolName}</span>
               {isPrincipal && (adminUntil ? (

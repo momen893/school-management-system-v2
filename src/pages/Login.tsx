@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from 'react';
 import { Link, Navigate, useNavigate } from 'react-router-dom';
-import { School, ShieldCheck, UserRound } from 'lucide-react';
+import { GraduationCap, School, ShieldCheck, UserRound } from 'lucide-react';
 import supabase from '../lib/supabase';
 import { useAuth } from '../contexts/AuthContext';
 import { useToast } from '../contexts/ToastContext';
@@ -58,22 +58,23 @@ export default function Login() {
 
   return (
     <div className="login-container">
+      <div className="auth-hero"><GraduationCap size={180} strokeWidth={1} /><h2>إدارة ذكية</h2><p>لمدرسة أفضل</p></div>
       <div className="login-box">
         <div className="text-center mb-7">
-          <div className="w-20 h-20 mx-auto mb-4 rounded-2xl bg-gradient-to-br from-emerald-500 to-teal-600 flex items-center justify-center">
+          <div className="w-20 h-20 mx-auto mb-4 rounded-2xl bg-gradient-to-br from-blue-500 to-blue-800 flex items-center justify-center">
             <School className="w-10 h-10 text-white" />
           </div>
           <h1 className="text-2xl font-bold text-white mb-1">نظام إدارة المدرسة</h1>
-          <p className="text-xs tracking-widest text-emerald-400/80 mb-2" dir="ltr">SCHOOL MANAGEMENT SYSTEM</p>
+          <p className="text-xs tracking-widest text-blue-300 mb-2" dir="ltr">SCHOOL MANAGEMENT SYSTEM</p>
           <p className="text-slate-400">اختار نوع حسابك حتى نفتحلك الصفحة المناسبة</p>
         </div>
         <div className="grid grid-cols-2 gap-3 mb-5">
           <button type="button" aria-pressed={kind === 'manager'} onClick={() => setKind('manager')}
-            className={'rounded-xl border p-4 flex flex-col items-center gap-2 transition ' + (kind === 'manager' ? 'border-emerald-400 bg-emerald-500/15 text-white' : 'border-slate-700 bg-slate-800/60 text-slate-400')}>
+            className={'rounded-xl border p-4 flex flex-col items-center gap-2 transition ' + (kind === 'manager' ? 'border-blue-400 bg-blue-500/20 text-white' : 'border-slate-700 bg-slate-800/60 text-slate-400')}>
             <ShieldCheck className="w-7 h-7" /><span className="font-semibold">مدير المدرسة</span><span className="text-xs">لوحة الإدارة</span>
           </button>
           <button type="button" aria-pressed={kind === 'teacher'} onClick={() => setKind('teacher')}
-            className={'rounded-xl border p-4 flex flex-col items-center gap-2 transition ' + (kind === 'teacher' ? 'border-emerald-400 bg-emerald-500/15 text-white' : 'border-slate-700 bg-slate-800/60 text-slate-400')}>
+            className={'rounded-xl border p-4 flex flex-col items-center gap-2 transition ' + (kind === 'teacher' ? 'border-blue-400 bg-blue-500/20 text-white' : 'border-slate-700 bg-slate-800/60 text-slate-400')}>
             <UserRound className="w-7 h-7" /><span className="font-semibold">مدرس</span><span className="text-xs">صفحتي وجدولي</span>
           </button>
         </div>
