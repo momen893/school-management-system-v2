@@ -30,8 +30,12 @@ const calculateAverage = (grades: string[], startIndex: number, count: number) =
 };
 const calculateAnnualAverage = (grades: string[]) =>
   calculateAverage([grades[4] || '', grades[5] || '', grades[9] || ''], 0, 3);
-const calculateFinalGrade = (grades: string[]) =>
-  calculateAverage([grades[10] || '', grades[11] || ''], 0, 2);
+const calculateFinalGrade = (grades: string[]) => {
+  const annualAverage = grades[10]?.trim() || '';
+  const finalExam = grades[11]?.trim() || '';
+  if (!annualAverage || !finalExam || !Number.isFinite(Number(annualAverage)) || !Number.isFinite(Number(finalExam))) return '';
+  return calculateAverage([annualAverage, finalExam], 0, 2);
+};
 
 const emptyStudent = (): MonthlyGradeStudent => ({
   id: crypto.randomUUID(),
