@@ -6,11 +6,11 @@
  */
 export async function downloadMonthlyGradesPdf(
   html: string,
-  filename = 'قائمة الدرجات الشهرية.pdf',
+  filename = 'ÙØ§Ø¦ÙØ© Ø§ÙØ¯Ø±Ø¬Ø§Øª Ø§ÙØ´ÙØ±ÙØ©.pdf',
 ) {
   const iframe = document.createElement('iframe');
   iframe.setAttribute('aria-hidden', 'true');
-  iframe.title = 'معاينة PDF لقائمة الدرجات الشهرية';
+  iframe.title = 'ÙØ¹Ø§ÙÙØ© PDF ÙÙØ§Ø¦ÙØ© Ø§ÙØ¯Ø±Ø¬Ø§Øª Ø§ÙØ´ÙØ±ÙØ©';
   iframe.style.cssText =
     'position:fixed;left:-16000px;top:0;width:1200px;height:900px;border:0;background:#fff;';
   document.body.appendChild(iframe);
@@ -18,7 +18,7 @@ export async function downloadMonthlyGradesPdf(
   try {
     const loaded = new Promise<void>((resolve, reject) => {
       iframe.onload = () => resolve();
-      iframe.onerror = () => reject(new Error('تعذر تجهيز مستند الطباعة'));
+      iframe.onerror = () => reject(new Error('ØªØ¹Ø°Ø± ØªØ¬ÙÙØ² ÙØ³ØªÙØ¯ Ø§ÙØ·Ø¨Ø§Ø¹Ø©'));
     });
 
     iframe.srcdoc = html;
@@ -27,7 +27,7 @@ export async function downloadMonthlyGradesPdf(
     const frameWindow = iframe.contentWindow;
     const frameDocument = iframe.contentDocument;
     if (!frameWindow || !frameDocument) {
-      throw new Error('تعذر فتح مستند قائمة الدرجات');
+      throw new Error('ØªØ¹Ø°Ø± ÙØªØ­ ÙØ³ØªÙØ¯ ÙØ§Ø¦ÙØ© Ø§ÙØ¯Ø±Ø¬Ø§Øª');
     }
 
     // Give the browser's layout engine time to finish Arabic shaping and pagination.
@@ -58,7 +58,7 @@ export async function downloadMonthlyGradesPdf(
         min-height: 210mm !important;
         max-height: 210mm !important;
         margin: 0 !important;
-        padding: 6mm 8mm !important;
+        padding: 3mm 8mm !important;
         overflow: hidden !important;
         box-shadow: none !important;
         page-break-after: always !important;
