@@ -60,7 +60,9 @@ export default function MonthlyGrades() {
             const normalizeStudents = (items: any[]) => items.map((student: any) => {
               const grades = Array.from({ length: 15 }, (_, index) => String(student.grades?.[index] ?? ''));
               // The first-semester average is derived from the four monthly columns.
-              grades[4] = calculateFirstTermAverage(grades);
+              if (!grades[4]?.trim()) {
+                grades[4] = calculateFirstTermAverage(grades);
+              }
               return {
                 id: String(student.id || crypto.randomUUID()),
                 name: String(student.name || ''),
@@ -114,8 +116,6 @@ export default function MonthlyGrades() {
   };
 
   const updateGrade = (id: string, gradeIndex: number, value: string) => {
-    // Column 5 (index 4) is calculated automatically and cannot be edited manually.
-    if (gradeIndex === 4) return;
     setStudents((current) => current.map((student) => {
       if (student.id !== id) return student;
       const grades = [...student.grades];
@@ -379,8 +379,7 @@ export default function MonthlyGrades() {
                         <input
                           value={grade}
                           onChange={(event) => updateGrade(student.id, gradeIndex, event.target.value)}
-                          readOnly={gradeIndex === 4}
-                          inputMode="decimal"
+                                inputMode="decimal"
                           aria-label={`${MONTHLY_GRADES_HEADERS[gradeIndex + 2]} — ${student.name || studentIndex + 1}`}
                           className="h-11 w-full min-w-[58px] bg-transparent px-1 text-center text-sm font-semibold tabular-nums outline-none focus:bg-blue-50"
                         />
