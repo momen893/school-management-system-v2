@@ -18,6 +18,17 @@ const sheetKey = (classId: string, subjectKey: string, teacherId: string) =>
   [classId, subjectKey || '__no_subject__', teacherId || '__no_teacher__'].join('::');
 const hasCompleteSheetContext = (classId: string, subjectKey: string, teacherId: string) =>
   Boolean(classId && subjectKey && teacherId);
+const calculateFirstTermAverage = (grades: string[]) => {
+  const enteredGrades = grades
+    .slice(0, 4)
+    .map((grade) => grade.trim())
+    .filter((grade) => grade !== '' && Number.isFinite(Number(grade)))
+    .map(Number);
+  if (enteredGrades.length === 0) return '';
+  const average = enteredGrades.reduce((total, grade) => total + grade, 0) / enteredGrades.length;
+  return String(Number(average.toFixed(2)));
+};
+
 const emptyStudent = (): MonthlyGradeStudent => ({
   id: crypto.randomUUID(),
   name: '',
@@ -46,11 +57,16 @@ export default function MonthlyGrades() {
         if (typeof saved === 'string') {
           try {
             const parsed = JSON.parse(saved);
-            const normalizeStudents = (items: any[]) => items.map((student: any) => ({
-              id: String(student.id || crypto.randomUUID()),
-              name: String(student.name || ''),
-              grades: Array.from({ length: 15 }, (_, index) => String(student.grades?.[index] ?? '')),
-            }));
+            const normalizeStudents = (items: any[]) => items.map((student: any) => {
+              const grades = Array.from({ length: 15 }, (_, index) => String(student.grades?.[index] ?? ''));
+              // The first-semester average is derived from the four monthly columns.
+              grades[4] = calculateFirstTermAverage(grades);
+              return {
+                id: String(student.id || crypto.randomUUID()),
+                name: String(student.name || ''),
+                grades,
+              };
+            });
             const selectedClassId = typeof parsed.classId === 'string' ? parsed.classId : '';
             const selectedTeacherId = typeof parsed.teacherId === 'string' ? parsed.teacherId : '';
             const selectedSubjectKey = typeof parsed.subjectKey === 'string' ? parsed.subjectKey : '';
@@ -98,10 +114,15 @@ export default function MonthlyGrades() {
   };
 
   const updateGrade = (id: string, gradeIndex: number, value: string) => {
+    // Column 5 (index 4) is calculated automatically and cannot be edited manually.
+    if (gradeIndex === 4) return;
     setStudents((current) => current.map((student) => {
       if (student.id !== id) return student;
       const grades = [...student.grades];
       grades[gradeIndex] = value;
+      if (gradeIndex >= 0 && gradeIndex <= 3) {
+        grades[4] = calculateFirstTermAverage(grades);
+      }
       return { ...student, grades };
     }));
     setDirty(true);
@@ -284,7 +305,7 @@ export default function MonthlyGrades() {
           </button>
         </div>
 
-        <p className="mt-3 text-xs text-slate-400">القائمة تبدأ فارغة. أضف أسماء التلاميذ ودرجاتهم، ثم اضغط «حفظ التغييرات» حتى تبقى محفوظة بحساب المدرسة.</p>
+        <p className="mt-3 text-xs text-slate-400">القائمة تبدأ فارغة. أضف أسماء التلاميذ ودرجاتهم، ثم اضغط «حفظ التغييرات». معدل الفصل الأول يُحسب تلقائياً من الأشهر الممتحَن بها فقط، ولا تُحسب الأشهر الفارغة ضمن القسمة.</p>
         {dirty && <p className="mt-2 text-sm text-amber-300">توجد تغييرات غير محفوظة.</p>}
       </section>
 
@@ -358,6 +379,7 @@ export default function MonthlyGrades() {
                         <input
                           value={grade}
                           onChange={(event) => updateGrade(student.id, gradeIndex, event.target.value)}
+                          readOnly={gradeIndex === 4}
                           inputMode="decimal"
                           aria-label={`${MONTHLY_GRADES_HEADERS[gradeIndex + 2]} — ${student.name || studentIndex + 1}`}
                           className="h-11 w-full min-w-[58px] bg-transparent px-1 text-center text-sm font-semibold tabular-nums outline-none focus:bg-blue-50"
