@@ -35,9 +35,9 @@ const escapeHtml = (value: unknown) =>
     .replace(/'/g, '&#39;');
 
 const gradeBackground = (index: number) => {
-  if (index === 4) return '#FBD4B4';
+  if (index === 4 || index === 9) return '#FBD4B4';
   if (index === 5) return '#F2DBDB';
-  if (index === 9 || index === 12) return '#F2F2F2';
+  if (index === 12) return '#F2F2F2';
   return '#FFFFFF';
 };
 
@@ -79,7 +79,7 @@ export function buildMonthlyGradesHtml(students: MonthlyGradeStudent[] = [], sub
   const pages = Array.from({ length: pageCount }, (_, pageIndex) => {
     const pageStudents = students.slice(pageIndex * perPage, (pageIndex + 1) * perPage);
     const header = MONTHLY_GRADES_HEADERS.map((label, index) => {
-      const background = index === 6 ? '#FBD4B4' : index === 7 ? '#F2DBDB' : '#D9D9D9';
+      const background = index === 6 || index === 11 ? '#FBD4B4' : index === 7 ? '#F2DBDB' : '#D9D9D9';
       const content = index < 2
         ? escapeHtml(label)
         : `<span>${escapeHtml(label)}</span>`;

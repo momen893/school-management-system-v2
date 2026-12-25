@@ -18,9 +18,9 @@ const sheetKey = (classId: string, subjectKey: string, teacherId: string) =>
   [classId, subjectKey || '__no_subject__', teacherId || '__no_teacher__'].join('::');
 const hasCompleteSheetContext = (classId: string, subjectKey: string, teacherId: string) =>
   Boolean(classId && subjectKey && teacherId);
-const calculateFirstTermAverage = (grades: string[]) => {
+const calculateAverage = (grades: string[], startIndex: number, count: number) => {
   const enteredGrades = grades
-    .slice(0, 4)
+    .slice(startIndex, startIndex + count)
     .map((grade) => grade.trim())
     .filter((grade) => grade !== '' && Number.isFinite(Number(grade)))
     .map(Number);
@@ -59,10 +59,9 @@ export default function MonthlyGrades() {
             const parsed = JSON.parse(saved);
             const normalizeStudents = (items: any[]) => items.map((student: any) => {
               const grades = Array.from({ length: 15 }, (_, index) => String(student.grades?.[index] ?? ''));
-              // The first-semester average is derived from the four monthly columns.
-              if (!grades[4]?.trim()) {
-                grades[4] = calculateFirstTermAverage(grades);
-              }
+              // Calculate averages only when saved cells are empty, preserving manual overrides.
+              if (!grades[4]?.trim()) grades[4] = calculateAverage(grades, 0, 4);
+              if (!grades[9]?.trim()) grades[9] = calculateAverage(grades, 6, 3);
               return {
                 id: String(student.id || crypto.randomUUID()),
                 name: String(student.name || ''),
@@ -121,7 +120,10 @@ export default function MonthlyGrades() {
       const grades = [...student.grades];
       grades[gradeIndex] = value;
       if (gradeIndex >= 0 && gradeIndex <= 3) {
-        grades[4] = calculateFirstTermAverage(grades);
+        grades[4] = calculateAverage(grades, 0, 4);
+      }
+      if (gradeIndex >= 6 && gradeIndex <= 8) {
+        grades[9] = calculateAverage(grades, 6, 3);
       }
       return { ...student, grades };
     }));
@@ -343,7 +345,7 @@ export default function MonthlyGrades() {
                       style={{
                         height: 120,
                         minWidth: index === 0 ? 42 : index === 1 ? 190 : 68,
-                        background: index === 6 ? '#FBD4B4' : index === 7 ? '#F2DBDB' : '#D9D9D9',
+                        background: index === 6 || index === 11 ? '#FBD4B4' : index === 7 ? '#F2DBDB' : '#D9D9D9',
                         verticalAlign: 'middle',
                       }}
                     >
@@ -374,7 +376,7 @@ export default function MonthlyGrades() {
                       <td
                         key={gradeIndex}
                         className="border border-black p-0"
-                        style={{ background: gradeIndex === 4 ? '#FBD4B4' : gradeIndex === 5 ? '#F2DBDB' : gradeIndex === 9 || gradeIndex === 12 ? '#F2F2F2' : '#fff' }}
+                        style={{ background: gradeIndex === 4 || gradeIndex === 9 ? '#FBD4B4' : gradeIndex === 5 ? '#F2DBDB' : gradeIndex === 12 ? '#F2F2F2' : '#fff' }}
                       >
                         <input
                           value={grade}
