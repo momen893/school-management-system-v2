@@ -405,34 +405,49 @@ function loadIframe(
 export async function downloadPdf(html: string, filename: string, onProgress?: (done: number, total: number) => void) {
   const [{ jsPDF }, h2c] = await Promise.all([import('jspdf'), import('html2canvas-pro')]);
   const html2canvas = h2c.default;
+  const isLandscapeGradeSheet = /@page\\s*\\{\\s*size:\\s*A4\\s+landscape/i.test(html);
   const safeHtml = html
-    .replace('<body class=""', '<body class="pdf"')
-    .replace(/<link[^>]*fonts\.(googleapis|gstatic)\.com[^>]*>/gi, '')
-    .replace(/'Tajawal',\s*/g, '');
+    .replace(/<body([^>]*)>/i, (_match, attrs) => `<body${attrs.replace(/\\sclass=(["'])[^"']*\\1/i, '')} class="pdf">`)
+    .replace(/<link[^>]*fonts\\.(googleapis|gstatic)\\.com[^>]*>/gi, '')
+    .replace(/'Tajawal',\\s*/g, '');
   const iframe = await loadIframe(
     safeHtml,
-    'position:fixed;left:-12000px;top:0;width:820px;height:1200px;border:0;',
+    isLandscapeGradeSheet
+      ? 'position:fixed;left:-14000px;top:0;width:1250px;height:900px;border:0;'
+      : 'position:fixed;left:-12000px;top:0;width:820px;height:1200px;border:0;',
     { offline: true, timeoutMs: 10000 },
   );
   try {
     const doc = iframe.contentDocument!;
     const sheets = Array.from(doc.querySelectorAll<HTMLElement>('.sheet'));
     const firstAll = !!sheets[0]?.classList.contains('all-sheet');
-    const pdf = new jsPDF({ orientation: firstAll ? 'landscape' : 'portrait', unit: 'mm', format: firstAll ? 'a3' : 'a4', compress: true });
+    const pdf = new jsPDF({
+      orientation: firstAll || isLandscapeGradeSheet ? 'landscape' : 'portrait',
+      unit: 'mm',
+      format: firstAll ? 'a3' : 'a4',
+      compress: true,
+    });
     for (let i = 0; i < sheets.length; i++) {
       const isAll = sheets[i].classList.contains('all-sheet');
+      const landscape = !isAll && isLandscapeGradeSheet;
+      const pageWidth = isAll ? 420 : landscape ? 297 : 210;
+      const pageHeight = 297;
       const canvas = await html2canvas(sheets[i], {
-        scale: isAll ? 1.1 : 1.5,
+        scale: landscape ? 2 : isAll ? 1.1 : 1.5,
         backgroundColor: '#ffffff',
         logging: false,
         useCORS: false,
+        windowWidth: landscape ? 1250 : 820,
+        windowHeight: landscape ? 900 : 1200,
       });
-      const img = canvas.toDataURL('image/jpeg', 0.9);
-      if (i > 0) pdf.addPage(isAll ? 'a3' : 'a4', isAll ? 'landscape' : 'portrait');
-      pdf.addImage(img, 'JPEG', 0, 0, isAll ? 420 : 210, 297, undefined, 'FAST');
+      const img = canvas.toDataURL('image/jpeg', 0.96);
+      if (i > 0) {
+        pdf.addPage(isAll ? 'a3' : 'a4', isAll || landscape ? 'landscape' : 'portrait');
+      }
+      pdf.addImage(img, 'JPEG', 0, 0, pageWidth, landscape ? 210 : pageHeight, undefined, 'FAST');
       onProgress?.(i + 1, sheets.length);
     }
-    pdf.setProperties({ title: filename.replace(/\.pdf$/i, ''), creator: 'School Management System' });
+    pdf.setProperties({ title: filename.replace(/\\.pdf$/i, ''), creator: 'School Management System' });
     pdf.save(filename.toLowerCase().endsWith('.pdf') ? filename : filename + '.pdf');
   } finally {
     iframe.remove();
