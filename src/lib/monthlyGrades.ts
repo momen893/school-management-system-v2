@@ -1,23 +1,23 @@
-export const MONTHLY_GRADES_TITLE = 'ÙØ§Ø¦ÙØ© Ø§ÙØ¯Ø±Ø¬Ø§Øª Ø§ÙØ´ÙØ±ÙØ© ÙÙØ¹Ø§Ù Ø§ÙØ¯Ø±Ø§Ø³Ù (2025/2026)';
+export const MONTHLY_GRADES_TITLE = 'قائمة الدرجات الشهرية للعام الدراسي (2025/2026)';
 
 export const MONTHLY_GRADES_HEADERS = [
-  'Øª',
-  'Ø§Ø³Ù Ø§ÙØªÙÙÙØ°',
-  'ØªØ´Ø±ÙÙ Ø§ÙØ£ÙÙ',
-  'ØªØ´Ø±ÙÙ Ø§ÙØ«Ø§ÙÙ',
-  'ÙØ§ÙÙÙ Ø§ÙØ£ÙÙ',
-  'ÙØ§ÙÙÙ Ø§ÙØ«Ø§ÙÙ',
-  'ÙØ¹Ø¯Ù Ø§ÙÙØµÙ Ø§ÙØ£ÙÙ',
-  'ÙØµÙ Ø§ÙØ³ÙØ©',
-  'Ø´Ø¨Ø§Ø·',
-  'Ø£Ø°Ø§Ø±',
-  'ÙÙØ³Ø§Ù',
-  'ÙØ¹Ø¯Ù Ø§ÙÙØµÙ Ø§ÙØ«Ø§ÙÙ',
-  'ÙØ¹Ø¯Ù Ø§ÙØ³Ø¹Ù Ø§ÙØ³ÙÙÙ',
-  'Ø§ÙØ£ÙØªØ­Ø§Ù Ø§ÙÙÙØ§Ø¦Ù',
-  'Ø§ÙØ¯Ø±Ø¬Ø© Ø§ÙÙÙØ§Ø¦ÙØ©',
-  'Ø§ÙØ¯ÙØ± Ø§ÙØ«Ø§ÙÙ',
-  'Ø§ÙØ¯Ø±Ø¬Ø© Ø§ÙØ£Ø®ÙØ±Ø©',
+  'ت',
+  'اسم التلميذ',
+  'تشرين الأول',
+  'تشرين الثاني',
+  'كانون الأول',
+  'كانون الثاني',
+  'معدل الفصل الأول',
+  'نصف السنة',
+  'شباط',
+  'أذار',
+  'نيسان',
+  'معدل الفصل الثاني',
+  'معدل السعي السنوي',
+  'الأمتحان النهائي',
+  'الدرجة النهائية',
+  'الدور الثاني',
+  'الدرجة الأخيرة',
 ] as const;
 
 export type MonthlyGradeStudent = {
@@ -105,12 +105,12 @@ export function buildMonthlyGradesHtml(students: MonthlyGradeStudent[] = [], sub
       `<tr class="signature"><td colspan="2">${escapeHtml(label)}</td>${signatureCells}</tr>`;
 
     return `<section class="sheet">
-      <h1 class="title">${escapeHtml(MONTHLY_GRADES_TITLE)}${pageIndex ? ' â ØªÙÙÙØ©' : ''}</h1>
+      <h1 class="title">${escapeHtml(MONTHLY_GRADES_TITLE)}${pageIndex ? ' — تكملة' : ''}</h1>
       <div class="subtitle">${escapeHtml(subtitle)}</div>
       <table>
         <colgroup><col class="num"><col class="name">${'<col class="grade">'.repeat(15)}</colgroup>
         <thead><tr>${header}</tr></thead>
-        <tbody>${rows}${signatureRow('ØªÙÙÙØ¹ ÙØ¹ÙÙ Ø§ÙÙØ§Ø¯Ø©')}${signatureRow('ØªÙÙÙØ¹ Ø§ÙÙØ¯ÙÙ')}</tbody>
+        <tbody>${rows}${signatureRow('توقيع معلم المادة')}${signatureRow('توقيع المدقق')}</tbody>
       </table>
     </section>`;
   }).join('');

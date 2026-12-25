@@ -57,11 +57,11 @@ export default function MonthlyGrades() {
             if (typeof parsed.subjectKey === 'string') setSubjectKey(parsed.subjectKey);
             if (typeof parsed.classId === 'string') setClassId(parsed.classId);
           } catch {
-            toast('ØªØ¹Ø°Ø± ÙØ±Ø§Ø¡Ø© Ø§ÙØ¨ÙØ§ÙØ§Øª Ø§ÙÙØ­ÙÙØ¸Ø© ÙÙÙØ§Ø¦ÙØ©', 'error');
+            toast('تعذر قراءة البيانات المحفوظة للقائمة', 'error');
           }
         }
       })
-      .catch((error: unknown) => toast(error instanceof Error ? error.message : 'ØªØ¹Ø°Ø± ØªØ­ÙÙÙ ÙØ§Ø¦ÙØ© Ø§ÙØ¯Ø±Ø¬Ø§Øª', 'error'))
+      .catch((error: unknown) => toast(error instanceof Error ? error.message : 'تعذر تحميل قائمة الدرجات', 'error'))
       .finally(() => {
         if (active) setLoading(false);
       });
@@ -101,9 +101,9 @@ export default function MonthlyGrades() {
         body: { [STORAGE_KEY]: JSON.stringify({ students, teacherId, subjectKey, classId }) },
       });
       setDirty(false);
-      toast('ØªÙ Ø­ÙØ¸ Ø§ÙØ£Ø³ÙØ§Ø¡ ÙØ§ÙØ¯Ø±Ø¬Ø§Øª Ø¨ÙØ¬Ø§Ø­', 'success');
+      toast('تم حفظ الأسماء والدرجات بنجاح', 'success');
     } catch (error: unknown) {
-      toast(error instanceof Error ? error.message : 'ØªØ¹Ø°Ø± Ø­ÙØ¸ ÙØ§Ø¦ÙØ© Ø§ÙØ¯Ø±Ø¬Ø§Øª', 'error');
+      toast(error instanceof Error ? error.message : 'تعذر حفظ قائمة الدرجات', 'error');
     } finally {
       setSaving(false);
     }
@@ -132,19 +132,19 @@ export default function MonthlyGrades() {
     const url = URL.createObjectURL(blob);
     const anchor = document.createElement('a');
     anchor.href = url;
-    anchor.download = 'ÙØ§Ø¦ÙØ©-Ø§ÙØ¯Ø±Ø¬Ø§Øª-Ø§ÙØ´ÙØ±ÙØ©.doc';
+    anchor.download = 'قائمة-الدرجات-الشهرية.doc';
     anchor.click();
     URL.revokeObjectURL(url);
-    toast('ØªÙ ØªØ¬ÙÙØ² ÙÙÙ Word', 'success');
+    toast('تم تجهيز ملف Word', 'success');
   };
 
   const downloadPdf = async () => {
     setPdfBusy(true);
     try {
       await downloadMonthlyGradesPdf(html);
-      toast('ØªÙ ØªÙØ²ÙÙ ÙÙÙ PDF', 'success');
+      toast('تم تنزيل ملف PDF', 'success');
     } catch (error: unknown) {
-      toast(error instanceof Error ? error.message : 'ØªØ¹Ø°Ø± ØªÙØ²ÙÙ ÙÙÙ PDF', 'error');
+      toast(error instanceof Error ? error.message : 'تعذر تنزيل ملف PDF', 'error');
     } finally {
       setPdfBusy(false);
     }
@@ -152,15 +152,15 @@ export default function MonthlyGrades() {
 
   const print = () => {
     printHtml(html).catch((error: unknown) =>
-      toast(error instanceof Error ? error.message : 'ØªØ¹Ø°Ø± Ø§ÙØ·Ø¨Ø§Ø¹Ø©', 'error'),
+      toast(error instanceof Error ? error.message : 'تعذر الطباعة', 'error'),
     );
   };
 
   return (
     <div dir="rtl" className="space-y-5">
       <header>
-        <h1 className="mb-2 text-2xl font-bold sm:text-3xl">ÙØ§Ø¦ÙØ© Ø§ÙØ¯Ø±Ø¬Ø§Øª Ø§ÙØ´ÙØ±ÙØ©</h1>
-        <p className="text-sm text-slate-400">{MONTHLY_GRADES_TITLE} â Ø¬Ø¯ÙÙ ÙØ§Ø¨Ù ÙÙØªØ­Ø±ÙØ± ÙØ§ÙØ­ÙØ¸</p>
+        <h1 className="mb-2 text-2xl font-bold sm:text-3xl">قائمة الدرجات الشهرية</h1>
+        <p className="text-sm text-slate-400">{MONTHLY_GRADES_TITLE} — جدول قابل للتحرير والحفظ</p>
       </header>
 
       <section className="card card-static rounded-2xl p-4 sm:p-5">
@@ -188,7 +188,7 @@ export default function MonthlyGrades() {
 
         <div className="mt-4 flex flex-wrap gap-2">
           <button type="button" onClick={addStudent} className="btn-primary flex items-center gap-2 rounded-xl px-4 py-3 font-semibold text-white">
-            <Plus className="h-5 w-5" /> Ø¥Ø¶Ø§ÙØ© ØªÙÙÙØ°
+            <Plus className="h-5 w-5" /> إضافة تلميذ
           </button>
           <button
             type="button"
@@ -196,10 +196,10 @@ export default function MonthlyGrades() {
             disabled={saving || loading || !dirty}
             className="flex items-center gap-2 rounded-xl bg-emerald-600 px-4 py-3 font-semibold text-white hover:bg-emerald-500 disabled:opacity-50"
           >
-            <Save className="h-5 w-5" /> {saving ? 'Ø¬Ø§Ø±Ù Ø§ÙØ­ÙØ¸...' : 'Ø­ÙØ¸ Ø§ÙØªØºÙÙØ±Ø§Øª'}
+            <Save className="h-5 w-5" /> {saving ? 'جارٍ الحفظ...' : 'حفظ التغييرات'}
           </button>
           <button type="button" onClick={downloadWord} className="flex items-center gap-2 rounded-xl bg-blue-600 px-4 py-3 font-semibold text-white hover:bg-blue-500">
-            <Download className="h-5 w-5" /> ØªÙØ²ÙÙ Word
+            <Download className="h-5 w-5" /> تنزيل Word
           </button>
           <button
             type="button"
@@ -207,31 +207,31 @@ export default function MonthlyGrades() {
             onClick={downloadPdf}
             className="flex items-center gap-2 rounded-xl bg-slate-700 px-4 py-3 font-semibold text-white hover:bg-slate-600 disabled:opacity-50"
           >
-            <FileDown className="h-5 w-5" /> {pdfBusy ? 'Ø¬Ø§Ø±Ù ØªØ¬ÙÙØ² PDF...' : 'ØªÙØ²ÙÙ PDF'}
+            <FileDown className="h-5 w-5" /> {pdfBusy ? 'جارٍ تجهيز PDF...' : 'تنزيل PDF'}
           </button>
           <button type="button" onClick={print} className="flex items-center gap-2 rounded-xl bg-slate-700 px-4 py-3 font-semibold text-white hover:bg-slate-600">
-            <Printer className="h-5 w-5" /> Ø·Ø¨Ø§Ø¹Ø©
+            <Printer className="h-5 w-5" /> طباعة
           </button>
         </div>
 
-        <p className="mt-3 text-xs text-slate-400">Ø§ÙÙØ§Ø¦ÙØ© ØªØ¨Ø¯Ø£ ÙØ§Ø±ØºØ©. Ø£Ø¶Ù Ø£Ø³ÙØ§Ø¡ Ø§ÙØªÙØ§ÙÙØ° ÙØ¯Ø±Ø¬Ø§ØªÙÙØ Ø«Ù Ø§Ø¶ØºØ· Â«Ø­ÙØ¸ Ø§ÙØªØºÙÙØ±Ø§ØªÂ» Ø­ØªÙ ØªØ¨ÙÙ ÙØ­ÙÙØ¸Ø© Ø¨Ø­Ø³Ø§Ø¨ Ø§ÙÙØ¯Ø±Ø³Ø©.</p>
-        {dirty && <p className="mt-2 text-sm text-amber-300">ØªÙØ¬Ø¯ ØªØºÙÙØ±Ø§Øª ØºÙØ± ÙØ­ÙÙØ¸Ø©.</p>}
+        <p className="mt-3 text-xs text-slate-400">القائمة تبدأ فارغة. أضف أسماء التلاميذ ودرجاتهم، ثم اضغط «حفظ التغييرات» حتى تبقى محفوظة بحساب المدرسة.</p>
+        {dirty && <p className="mt-2 text-sm text-amber-300">توجد تغييرات غير محفوظة.</p>}
       </section>
 
       <section className="card card-static overflow-hidden rounded-2xl p-3 sm:p-5">
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
           <div>
-            <h2 className="font-bold text-white">Ø¬Ø¯ÙÙ Ø§ÙØ¯Ø±Ø¬Ø§Øª</h2>
-            <p className="text-xs text-slate-400">Ø§Ø³Ø­Ø¨ Ø§ÙØ¬Ø¯ÙÙ Ø£ÙÙÙØ§Ù Ø­ØªÙ ØªØ´ÙÙ ÙÙ Ø­ÙÙÙ Ø§ÙØ¯Ø±Ø¬Ø§Øª.</p>
+            <h2 className="font-bold text-white">جدول الدرجات</h2>
+            <p className="text-xs text-slate-400">اسحب الجدول أفقياً حتى تشوف كل حقول الدرجات.</p>
           </div>
-          <span className="rounded-lg bg-slate-800 px-3 py-1 text-xs text-slate-300">{students.length} ØªÙÙÙØ°</span>
+          <span className="rounded-lg bg-slate-800 px-3 py-1 text-xs text-slate-300">{students.length} تلميذ</span>
         </div>
 
         {loading ? (
-          <div className="p-8 text-center text-slate-400">Ø¬Ø§Ø±Ù ØªØ­ÙÙÙ Ø§ÙØ¨ÙØ§ÙØ§Øª...</div>
+          <div className="p-8 text-center text-slate-400">جارٍ تحميل البيانات...</div>
         ) : students.length === 0 ? (
           <div className="rounded-xl border border-dashed border-slate-600 p-10 text-center text-slate-400">
-            ÙØ§ÙÙ Ø£Ø³ÙØ§Ø¡ Ø¨Ø§ÙØ¬Ø¯ÙÙ Ø­Ø§ÙÙØ§Ù. Ø§Ø¶ØºØ· Â«Ø¥Ø¶Ø§ÙØ© ØªÙÙÙØ°Â» Ø­ØªÙ ØªØ¨Ø¯Ù.
+            ماكو أسماء بالجدول حالياً. اضغط «إضافة تلميذ» حتى تبدي.
           </div>
         ) : (
           <div className="overflow-x-auto rounded-lg border border-slate-300 bg-white">
@@ -268,11 +268,11 @@ export default function MonthlyGrades() {
                         <input
                           value={student.name}
                           onChange={(event) => updateStudent(student.id, { name: event.target.value })}
-                          placeholder="Ø§Ø³Ù Ø§ÙØªÙÙÙØ°"
-                          aria-label="Ø§Ø³Ù Ø§ÙØªÙÙÙØ°"
+                          placeholder="اسم التلميذ"
+                          aria-label="اسم التلميذ"
                           className="min-w-0 flex-1 bg-transparent p-2 text-right text-sm outline-none focus:bg-blue-50"
                         />
-                        <button type="button" title="Ø­Ø°Ù Ø§ÙØªÙÙÙØ°" aria-label="Ø­Ø°Ù Ø§ÙØªÙÙÙØ°" onClick={() => deleteStudent(student.id)} className="rounded p-2 text-red-600 hover:bg-red-50">
+                        <button type="button" title="حذف التلميذ" aria-label="حذف التلميذ" onClick={() => deleteStudent(student.id)} className="rounded p-2 text-red-600 hover:bg-red-50">
                           <Trash2 className="h-4 w-4" />
                         </button>
                       </div>
@@ -287,7 +287,7 @@ export default function MonthlyGrades() {
                           value={grade}
                           onChange={(event) => updateGrade(student.id, gradeIndex, event.target.value)}
                           inputMode="decimal"
-                          aria-label={`${MONTHLY_GRADES_HEADERS[gradeIndex + 2]} â ${student.name || studentIndex + 1}`}
+                          aria-label={`${MONTHLY_GRADES_HEADERS[gradeIndex + 2]} — ${student.name || studentIndex + 1}`}
                           className="h-11 w-full min-w-[58px] bg-transparent px-1 text-center text-sm font-semibold tabular-nums outline-none focus:bg-blue-50"
                         />
                       </td>
