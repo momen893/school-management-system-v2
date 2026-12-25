@@ -28,6 +28,8 @@ const calculateAverage = (grades: string[], startIndex: number, count: number) =
   const average = enteredGrades.reduce((total, grade) => total + grade, 0) / enteredGrades.length;
   return String(Number(average.toFixed(2)));
 };
+const calculateAnnualAverage = (grades: string[]) =>
+  calculateAverage([grades[4] || '', grades[5] || '', grades[9] || ''], 0, 3);
 
 const emptyStudent = (): MonthlyGradeStudent => ({
   id: crypto.randomUUID(),
@@ -62,6 +64,7 @@ export default function MonthlyGrades() {
               // Calculate averages only when saved cells are empty, preserving manual overrides.
               if (!grades[4]?.trim()) grades[4] = calculateAverage(grades, 0, 4);
               if (!grades[9]?.trim()) grades[9] = calculateAverage(grades, 6, 3);
+              if (!grades[10]?.trim()) grades[10] = calculateAnnualAverage(grades);
               return {
                 id: String(student.id || crypto.randomUUID()),
                 name: String(student.name || ''),
@@ -124,6 +127,9 @@ export default function MonthlyGrades() {
       }
       if (gradeIndex >= 6 && gradeIndex <= 8) {
         grades[9] = calculateAverage(grades, 6, 3);
+      }
+      if ((gradeIndex >= 0 && gradeIndex <= 3) || gradeIndex === 4 || gradeIndex === 5 || (gradeIndex >= 6 && gradeIndex <= 9)) {
+        grades[10] = calculateAnnualAverage(grades);
       }
       return { ...student, grades };
     }));
