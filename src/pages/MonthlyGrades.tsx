@@ -30,6 +30,8 @@ const calculateAverage = (grades: string[], startIndex: number, count: number) =
 };
 const calculateAnnualAverage = (grades: string[]) =>
   calculateAverage([grades[4] || '', grades[5] || '', grades[9] || ''], 0, 3);
+const calculateFinalGrade = (grades: string[]) =>
+  calculateAverage([grades[10] || '', grades[11] || ''], 0, 2);
 
 const emptyStudent = (): MonthlyGradeStudent => ({
   id: crypto.randomUUID(),
@@ -65,6 +67,7 @@ export default function MonthlyGrades() {
               if (!grades[4]?.trim()) grades[4] = calculateAverage(grades, 0, 4);
               if (!grades[9]?.trim()) grades[9] = calculateAverage(grades, 6, 3);
               if (!grades[10]?.trim()) grades[10] = calculateAnnualAverage(grades);
+              if (!grades[12]?.trim()) grades[12] = calculateFinalGrade(grades);
               return {
                 id: String(student.id || crypto.randomUUID()),
                 name: String(student.name || ''),
@@ -130,6 +133,9 @@ export default function MonthlyGrades() {
       }
       if ((gradeIndex >= 0 && gradeIndex <= 3) || gradeIndex === 4 || gradeIndex === 5 || (gradeIndex >= 6 && gradeIndex <= 9)) {
         grades[10] = calculateAnnualAverage(grades);
+      }
+      if (gradeIndex === 10 || gradeIndex === 11 || (gradeIndex >= 0 && gradeIndex <= 9)) {
+        grades[12] = calculateFinalGrade(grades);
       }
       return { ...student, grades };
     }));
