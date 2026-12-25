@@ -35,6 +35,11 @@ export default function MonthlyGrades() {
       .then((settings) => {
         if (!active) return;
         const saved = settings[STORAGE_KEY];
+        if (typeof saved !== 'string') {
+          // First visit only: show one full sheet with 25 blank students.
+          // Never overwrite a previously saved student list.
+          setStudents(Array.from({ length: 25 }, () => emptyStudent()));
+        }
         if (typeof saved === 'string') {
           try {
             const parsed = JSON.parse(saved);
