@@ -21,6 +21,7 @@ import Accounts from './pages/Accounts';
 import Attendance from './pages/Attendance';
 import TeacherPortal from './pages/TeacherPortal';
 import Notifications from './pages/Notifications';
+import MonthlyGrades from './pages/MonthlyGrades';
 
 function RoleHome() {
   const { me, loading } = useData();
@@ -56,6 +57,7 @@ export default function App() {
               <Route path="/schedule" element={<ManagerOnly><Schedule /></ManagerOnly>} />
               <Route path="/conflicts" element={<ManagerOnly><Conflicts /></ManagerOnly>} />
               <Route path="/export" element={<ManagerOnly><Export /></ManagerOnly>} />
+              <Route path="/grades" element={<ManagerOnly><MonthlyGrades /></ManagerOnly>} />
               <Route path="/settings" element={<ManagerOnly><Settings /></ManagerOnly>} />
               <Route path="/subjects" element={<ManagerOnly><Subjects /></ManagerOnly>} />
               <Route path="/accounts" element={<ManagerOnly><Accounts /></ManagerOnly>} />

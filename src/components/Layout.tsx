@@ -15,6 +15,7 @@ import {
   Users,
   Layers,
   BookOpen,
+  ClipboardList,
   KeyRound,
   Fingerprint,
 } from 'lucide-react';
@@ -43,6 +44,7 @@ const NAV: NavItem[] = [
   { to: '/schedule', label: 'الجدول الدراسي', icon: CalendarDays, color: 'text-amber-400', show: (_c, _p, r) => !r },
   { to: '/conflicts', label: 'تعارضات المدرسين', icon: AlertTriangle, color: 'text-red-400', badge: true, show: (c) => c('manage_schedule') || c('view_all') },
   { to: '/export', label: 'تصدير وطباعة PDF', icon: FileDown, color: 'text-cyan-400', show: (c, _p, r) => !r && c('export') },
+  { to: '/grades', label: 'قائمة الدرجات', icon: ClipboardList, color: 'text-teal-400', show: (c, _p, r) => !r && c('export') },
   { to: '/accounts', label: 'الحسابات والصلاحيات', icon: KeyRound, color: 'text-pink-400', show: (_c, p) => p },
   { to: '/settings', label: 'الإعدادات والنسخ الاحتياطي', icon: Settings, color: 'text-slate-300', show: (c) => c('manage_settings') || c('backup') },
 ];
