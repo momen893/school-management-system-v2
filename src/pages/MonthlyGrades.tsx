@@ -10,6 +10,8 @@ import {
 } from '../lib/monthlyGrades';
 import { downloadMonthlyGradesPdf } from '../lib/monthlyGradesPdf';
 import { printHtml } from '../lib/print';
+import { useData } from '../contexts/DataContext';
+import { sectionLabel } from '../lib/constants';
 
 const STORAGE_KEY = 'monthly_grades_data';
 const emptyStudent = (): MonthlyGradeStudent => ({
@@ -20,10 +22,11 @@ const emptyStudent = (): MonthlyGradeStudent => ({
 
 export default function MonthlyGrades() {
   const toast = useToast();
+  const { data, schoolName } = useData();
+  const [teacherId, setTeacherId] = useState('');
+  const [subjectKey, setSubjectKey] = useState('');
+  const [classId, setClassId] = useState('');
   const [students, setStudents] = useState<MonthlyGradeStudent[]>([]);
-  const [subtitle, setSubtitle] = useState(
-    'معلم المادة : ____________________     المادة : ____________________     الصف والشعبة : ____________________',
-  );
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [pdfBusy, setPdfBusy] = useState(false);
@@ -50,13 +53,15 @@ export default function MonthlyGrades() {
                 grades: Array.from({ length: 15 }, (_, index) => String(student.grades?.[index] ?? '')),
               })));
             }
-            if (typeof parsed.subtitle === 'string') setSubtitle(parsed.subtitle);
+            if (typeof parsed.teacherId === 'string') setTeacherId(parsed.teacherId);
+            if (typeof parsed.subjectKey === 'string') setSubjectKey(parsed.subjectKey);
+            if (typeof parsed.classId === 'string') setClassId(parsed.classId);
           } catch {
-            toast('تعذر قراءة البيانات المحفوظة للقائمة', 'error');
+            toast('ØªØ¹Ø°Ø± ÙØ±Ø§Ø¡Ø© Ø§ÙØ¨ÙØ§ÙØ§Øª Ø§ÙÙØ­ÙÙØ¸Ø© ÙÙÙØ§Ø¦ÙØ©', 'error');
           }
         }
       })
-      .catch((error: unknown) => toast(error instanceof Error ? error.message : 'تعذر تحميل قائمة الدرجات', 'error'))
+      .catch((error: unknown) => toast(error instanceof Error ? error.message : 'ØªØ¹Ø°Ø± ØªØ­ÙÙÙ ÙØ§Ø¦ÙØ© Ø§ÙØ¯Ø±Ø¬Ø§Øª', 'error'))
       .finally(() => {
         if (active) setLoading(false);
       });
@@ -93,16 +98,32 @@ export default function MonthlyGrades() {
     try {
       await api('/api/settings', {
         method: 'PUT',
-        body: { [STORAGE_KEY]: JSON.stringify({ students, subtitle }) },
+        body: { [STORAGE_KEY]: JSON.stringify({ students, teacherId, subjectKey, classId }) },
       });
       setDirty(false);
-      toast('تم حفظ الأسماء والدرجات بنجاح', 'success');
+      toast('ØªÙ Ø­ÙØ¸ Ø§ÙØ£Ø³ÙØ§Ø¡ ÙØ§ÙØ¯Ø±Ø¬Ø§Øª Ø¨ÙØ¬Ø§Ø­', 'success');
     } catch (error: unknown) {
-      toast(error instanceof Error ? error.message : 'تعذر حفظ قائمة الدرجات', 'error');
+      toast(error instanceof Error ? error.message : 'ØªØ¹Ø°Ø± Ø­ÙØ¸ ÙØ§Ø¦ÙØ© Ø§ÙØ¯Ø±Ø¬Ø§Øª', 'error');
     } finally {
       setSaving(false);
     }
   };
+
+  const selectedTeacher = data.teachers.find((teacher) => teacher.id === teacherId);
+  const teacherAssignments = selectedTeacher
+    ? (selectedTeacher.assignments?.length ? selectedTeacher.assignments : [{ subject: selectedTeacher.subject, classes: selectedTeacher.classes || [] }])
+    : [];
+  const availableSubjects = data.subjects.filter((subject) => !selectedTeacher || teacherAssignments.some((assignment) => assignment.subject === subject.key));
+  const availableClasses = data.classes.filter((cls) => !selectedTeacher || teacherAssignments.some((assignment) =>
+    (!subjectKey || assignment.subject === subjectKey) && (!assignment.classes?.length || assignment.classes.includes(cls.id)),
+  ));
+  const subtitle = useMemo(() => {
+    const teacherName = data.teachers.find((teacher) => teacher.id === teacherId)?.name || 'غير محدد';
+    const subjectName = data.subjects.find((subject) => subject.key === subjectKey)?.label || 'غير محددة';
+    const selectedClass = data.classes.find((cls) => cls.id === classId);
+    const className = selectedClass ? `الصف ${selectedClass.grade} / ${sectionLabel(selectedClass.section)}` : 'غير محدد';
+    return `${schoolName}     المدرس: ${teacherName}     المادة: ${subjectName}     الشعبة: ${className}`;
+  }, [data.teachers, data.subjects, data.classes, teacherId, subjectKey, classId, schoolName]);
 
   const html = useMemo(() => buildMonthlyGradesHtml(students, subtitle), [students, subtitle]);
 
@@ -111,19 +132,19 @@ export default function MonthlyGrades() {
     const url = URL.createObjectURL(blob);
     const anchor = document.createElement('a');
     anchor.href = url;
-    anchor.download = 'قائمة-الدرجات-الشهرية.doc';
+    anchor.download = 'ÙØ§Ø¦ÙØ©-Ø§ÙØ¯Ø±Ø¬Ø§Øª-Ø§ÙØ´ÙØ±ÙØ©.doc';
     anchor.click();
     URL.revokeObjectURL(url);
-    toast('تم تجهيز ملف Word', 'success');
+    toast('ØªÙ ØªØ¬ÙÙØ² ÙÙÙ Word', 'success');
   };
 
   const downloadPdf = async () => {
     setPdfBusy(true);
     try {
       await downloadMonthlyGradesPdf(html);
-      toast('تم تنزيل ملف PDF', 'success');
+      toast('ØªÙ ØªÙØ²ÙÙ ÙÙÙ PDF', 'success');
     } catch (error: unknown) {
-      toast(error instanceof Error ? error.message : 'تعذر تنزيل ملف PDF', 'error');
+      toast(error instanceof Error ? error.message : 'ØªØ¹Ø°Ø± ØªÙØ²ÙÙ ÙÙÙ PDF', 'error');
     } finally {
       setPdfBusy(false);
     }
@@ -131,30 +152,43 @@ export default function MonthlyGrades() {
 
   const print = () => {
     printHtml(html).catch((error: unknown) =>
-      toast(error instanceof Error ? error.message : 'تعذر الطباعة', 'error'),
+      toast(error instanceof Error ? error.message : 'ØªØ¹Ø°Ø± Ø§ÙØ·Ø¨Ø§Ø¹Ø©', 'error'),
     );
   };
 
   return (
     <div dir="rtl" className="space-y-5">
       <header>
-        <h1 className="mb-2 text-2xl font-bold sm:text-3xl">قائمة الدرجات الشهرية</h1>
-        <p className="text-sm text-slate-400">{MONTHLY_GRADES_TITLE} — جدول قابل للتحرير والحفظ</p>
+        <h1 className="mb-2 text-2xl font-bold sm:text-3xl">ÙØ§Ø¦ÙØ© Ø§ÙØ¯Ø±Ø¬Ø§Øª Ø§ÙØ´ÙØ±ÙØ©</h1>
+        <p className="text-sm text-slate-400">{MONTHLY_GRADES_TITLE} â Ø¬Ø¯ÙÙ ÙØ§Ø¨Ù ÙÙØªØ­Ø±ÙØ± ÙØ§ÙØ­ÙØ¸</p>
       </header>
 
       <section className="card card-static rounded-2xl p-4 sm:p-5">
-        <label className="mb-2 block text-sm font-semibold" htmlFor="monthly-grades-subtitle">معلومات القائمة</label>
-        <input
-          id="monthly-grades-subtitle"
-          value={subtitle}
-          onChange={(event) => { setSubtitle(event.target.value); setDirty(true); }}
-          className="w-full rounded-xl border border-slate-600 bg-slate-900/60 px-3 py-3 text-white outline-none focus:border-blue-500"
-          placeholder="المعلم، المادة، الصف والشعبة"
-        />
+        <label className="mb-3 block text-sm font-semibold">معلومات القائمة — اختَر من بيانات المدرسة</label>
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+          <label className="block text-sm text-slate-300">المدرّس
+            <select value={teacherId} onChange={(event) => { setTeacherId(event.target.value); setSubjectKey(''); setClassId(''); setDirty(true); }} className="form-input form-select mt-1 w-full">
+              <option value="">اختَر المدرّس</option>
+              {data.teachers.map((teacher) => <option key={teacher.id} value={teacher.id}>{teacher.name}</option>)}
+            </select>
+          </label>
+          <label className="block text-sm text-slate-300">المادة
+            <select value={subjectKey} onChange={(event) => { setSubjectKey(event.target.value); setClassId(''); setDirty(true); }} className="form-input form-select mt-1 w-full">
+              <option value="">اختَر المادة</option>
+              {availableSubjects.map((subject) => <option key={subject.key} value={subject.key}>{subject.label}</option>)}
+            </select>
+          </label>
+          <label className="block text-sm text-slate-300">الصف والشعبة
+            <select value={classId} onChange={(event) => { setClassId(event.target.value); setDirty(true); }} className="form-input form-select mt-1 w-full">
+              <option value="">اختَر الصف والشعبة</option>
+              {availableClasses.map((cls) => <option key={cls.id} value={cls.id}>{cls.name || `الصف ${cls.grade} ${sectionLabel(cls.section)}`}</option>)}
+            </select>
+          </label>
+        </div>
 
         <div className="mt-4 flex flex-wrap gap-2">
           <button type="button" onClick={addStudent} className="btn-primary flex items-center gap-2 rounded-xl px-4 py-3 font-semibold text-white">
-            <Plus className="h-5 w-5" /> إضافة تلميذ
+            <Plus className="h-5 w-5" /> Ø¥Ø¶Ø§ÙØ© ØªÙÙÙØ°
           </button>
           <button
             type="button"
@@ -162,10 +196,10 @@ export default function MonthlyGrades() {
             disabled={saving || loading || !dirty}
             className="flex items-center gap-2 rounded-xl bg-emerald-600 px-4 py-3 font-semibold text-white hover:bg-emerald-500 disabled:opacity-50"
           >
-            <Save className="h-5 w-5" /> {saving ? 'جارٍ الحفظ...' : 'حفظ التغييرات'}
+            <Save className="h-5 w-5" /> {saving ? 'Ø¬Ø§Ø±Ù Ø§ÙØ­ÙØ¸...' : 'Ø­ÙØ¸ Ø§ÙØªØºÙÙØ±Ø§Øª'}
           </button>
           <button type="button" onClick={downloadWord} className="flex items-center gap-2 rounded-xl bg-blue-600 px-4 py-3 font-semibold text-white hover:bg-blue-500">
-            <Download className="h-5 w-5" /> تنزيل Word
+            <Download className="h-5 w-5" /> ØªÙØ²ÙÙ Word
           </button>
           <button
             type="button"
@@ -173,31 +207,31 @@ export default function MonthlyGrades() {
             onClick={downloadPdf}
             className="flex items-center gap-2 rounded-xl bg-slate-700 px-4 py-3 font-semibold text-white hover:bg-slate-600 disabled:opacity-50"
           >
-            <FileDown className="h-5 w-5" /> {pdfBusy ? 'جارٍ تجهيز PDF...' : 'تنزيل PDF'}
+            <FileDown className="h-5 w-5" /> {pdfBusy ? 'Ø¬Ø§Ø±Ù ØªØ¬ÙÙØ² PDF...' : 'ØªÙØ²ÙÙ PDF'}
           </button>
           <button type="button" onClick={print} className="flex items-center gap-2 rounded-xl bg-slate-700 px-4 py-3 font-semibold text-white hover:bg-slate-600">
-            <Printer className="h-5 w-5" /> طباعة
+            <Printer className="h-5 w-5" /> Ø·Ø¨Ø§Ø¹Ø©
           </button>
         </div>
 
-        <p className="mt-3 text-xs text-slate-400">القائمة تبدأ فارغة. أضف أسماء التلاميذ ودرجاتهم، ثم اضغط «حفظ التغييرات» حتى تبقى محفوظة بحساب المدرسة.</p>
-        {dirty && <p className="mt-2 text-sm text-amber-300">توجد تغييرات غير محفوظة.</p>}
+        <p className="mt-3 text-xs text-slate-400">Ø§ÙÙØ§Ø¦ÙØ© ØªØ¨Ø¯Ø£ ÙØ§Ø±ØºØ©. Ø£Ø¶Ù Ø£Ø³ÙØ§Ø¡ Ø§ÙØªÙØ§ÙÙØ° ÙØ¯Ø±Ø¬Ø§ØªÙÙØ Ø«Ù Ø§Ø¶ØºØ· Â«Ø­ÙØ¸ Ø§ÙØªØºÙÙØ±Ø§ØªÂ» Ø­ØªÙ ØªØ¨ÙÙ ÙØ­ÙÙØ¸Ø© Ø¨Ø­Ø³Ø§Ø¨ Ø§ÙÙØ¯Ø±Ø³Ø©.</p>
+        {dirty && <p className="mt-2 text-sm text-amber-300">ØªÙØ¬Ø¯ ØªØºÙÙØ±Ø§Øª ØºÙØ± ÙØ­ÙÙØ¸Ø©.</p>}
       </section>
 
       <section className="card card-static overflow-hidden rounded-2xl p-3 sm:p-5">
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
           <div>
-            <h2 className="font-bold text-white">جدول الدرجات</h2>
-            <p className="text-xs text-slate-400">اسحب الجدول أفقياً حتى تشوف كل حقول الدرجات.</p>
+            <h2 className="font-bold text-white">Ø¬Ø¯ÙÙ Ø§ÙØ¯Ø±Ø¬Ø§Øª</h2>
+            <p className="text-xs text-slate-400">Ø§Ø³Ø­Ø¨ Ø§ÙØ¬Ø¯ÙÙ Ø£ÙÙÙØ§Ù Ø­ØªÙ ØªØ´ÙÙ ÙÙ Ø­ÙÙÙ Ø§ÙØ¯Ø±Ø¬Ø§Øª.</p>
           </div>
-          <span className="rounded-lg bg-slate-800 px-3 py-1 text-xs text-slate-300">{students.length} تلميذ</span>
+          <span className="rounded-lg bg-slate-800 px-3 py-1 text-xs text-slate-300">{students.length} ØªÙÙÙØ°</span>
         </div>
 
         {loading ? (
-          <div className="p-8 text-center text-slate-400">جارٍ تحميل البيانات...</div>
+          <div className="p-8 text-center text-slate-400">Ø¬Ø§Ø±Ù ØªØ­ÙÙÙ Ø§ÙØ¨ÙØ§ÙØ§Øª...</div>
         ) : students.length === 0 ? (
           <div className="rounded-xl border border-dashed border-slate-600 p-10 text-center text-slate-400">
-            ماكو أسماء بالجدول حالياً. اضغط «إضافة تلميذ» حتى تبدي.
+            ÙØ§ÙÙ Ø£Ø³ÙØ§Ø¡ Ø¨Ø§ÙØ¬Ø¯ÙÙ Ø­Ø§ÙÙØ§Ù. Ø§Ø¶ØºØ· Â«Ø¥Ø¶Ø§ÙØ© ØªÙÙÙØ°Â» Ø­ØªÙ ØªØ¨Ø¯Ù.
           </div>
         ) : (
           <div className="overflow-x-auto rounded-lg border border-slate-300 bg-white">
@@ -234,11 +268,11 @@ export default function MonthlyGrades() {
                         <input
                           value={student.name}
                           onChange={(event) => updateStudent(student.id, { name: event.target.value })}
-                          placeholder="اسم التلميذ"
-                          aria-label="اسم التلميذ"
+                          placeholder="Ø§Ø³Ù Ø§ÙØªÙÙÙØ°"
+                          aria-label="Ø§Ø³Ù Ø§ÙØªÙÙÙØ°"
                           className="min-w-0 flex-1 bg-transparent p-2 text-right text-sm outline-none focus:bg-blue-50"
                         />
-                        <button type="button" title="حذف التلميذ" aria-label="حذف التلميذ" onClick={() => deleteStudent(student.id)} className="rounded p-2 text-red-600 hover:bg-red-50">
+                        <button type="button" title="Ø­Ø°Ù Ø§ÙØªÙÙÙØ°" aria-label="Ø­Ø°Ù Ø§ÙØªÙÙÙØ°" onClick={() => deleteStudent(student.id)} className="rounded p-2 text-red-600 hover:bg-red-50">
                           <Trash2 className="h-4 w-4" />
                         </button>
                       </div>
@@ -253,7 +287,7 @@ export default function MonthlyGrades() {
                           value={grade}
                           onChange={(event) => updateGrade(student.id, gradeIndex, event.target.value)}
                           inputMode="decimal"
-                          aria-label={`${MONTHLY_GRADES_HEADERS[gradeIndex + 2]} — ${student.name || studentIndex + 1}`}
+                          aria-label={`${MONTHLY_GRADES_HEADERS[gradeIndex + 2]} â ${student.name || studentIndex + 1}`}
                           className="h-11 w-full min-w-[58px] bg-transparent px-1 text-center text-sm font-semibold tabular-nums outline-none focus:bg-blue-50"
                         />
                       </td>
