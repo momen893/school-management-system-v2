@@ -1,70 +1,265 @@
-import { useMemo, useState } from 'react';
-import { Download, FileDown, Printer } from 'lucide-react';
+import { useEffect, useMemo, useState } from 'react';
+import { Download, FileDown, Printer, Plus, Save, Trash2 } from 'lucide-react';
 import { useToast } from '../contexts/ToastContext';
-import { buildMonthlyGradesHtml, MONTHLY_GRADES_TITLE } from '../lib/monthlyGrades';
-import { downloadMonthlyGradesWord } from '../lib/monthlyGradesDoc';
-import { downloadPdf, printHtml } from '../lib/print';
+import { api } from '../lib/api';
+import {
+  buildMonthlyGradesHtml,
+  MONTHLY_GRADES_HEADERS,
+  MONTHLY_GRADES_TITLE,
+  type MonthlyGradeStudent,
+} from '../lib/monthlyGrades';
+import { downloadMonthlyGradesPdf } from '../lib/monthlyGradesPdf';
+import { printHtml } from '../lib/print';
+
+const STORAGE_KEY = 'monthly_grades_data';
+const emptyStudent = (): MonthlyGradeStudent => ({
+  id: crypto.randomUUID(),
+  name: '',
+  grades: Array(15).fill(''),
+});
 
 export default function MonthlyGrades() {
-  const html = useMemo(() => buildMonthlyGradesHtml(), []);
   const toast = useToast();
+  const [students, setStudents] = useState<MonthlyGradeStudent[]>([]);
+  const [subtitle, setSubtitle] = useState(
+    'معلم المادة : ____________________     المادة : ____________________     الصف والشعبة : ____________________',
+  );
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
   const [pdfBusy, setPdfBusy] = useState(false);
+  const [dirty, setDirty] = useState(false);
 
-  const downloadWord = () => {
+  useEffect(() => {
+    let active = true;
+    api<Record<string, unknown>>('/api/settings')
+      .then((settings) => {
+        if (!active) return;
+        const saved = settings[STORAGE_KEY];
+        if (typeof saved === 'string') {
+          try {
+            const parsed = JSON.parse(saved);
+            if (Array.isArray(parsed.students)) {
+              setStudents(parsed.students.map((student: any) => ({
+                id: String(student.id || crypto.randomUUID()),
+                name: String(student.name || ''),
+                grades: Array.from({ length: 15 }, (_, index) => String(student.grades?.[index] ?? '')),
+              })));
+            }
+            if (typeof parsed.subtitle === 'string') setSubtitle(parsed.subtitle);
+          } catch {
+            toast('تعذر قراءة البيانات المحفوظة للقائمة', 'error');
+          }
+        }
+      })
+      .catch((error: unknown) => toast(error instanceof Error ? error.message : 'تعذر تحميل قائمة الدرجات', 'error'))
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => { active = false; };
+  }, []);
+
+  const updateStudent = (id: string, patch: Partial<MonthlyGradeStudent>) => {
+    setStudents((current) => current.map((student) => student.id === id ? { ...student, ...patch } : student));
+    setDirty(true);
+  };
+
+  const updateGrade = (id: string, gradeIndex: number, value: string) => {
+    setStudents((current) => current.map((student) => {
+      if (student.id !== id) return student;
+      const grades = [...student.grades];
+      grades[gradeIndex] = value;
+      return { ...student, grades };
+    }));
+    setDirty(true);
+  };
+
+  const addStudent = () => {
+    setStudents((current) => [...current, emptyStudent()]);
+    setDirty(true);
+  };
+
+  const deleteStudent = (id: string) => {
+    setStudents((current) => current.filter((student) => student.id !== id));
+    setDirty(true);
+  };
+
+  const save = async () => {
+    setSaving(true);
     try {
-      downloadMonthlyGradesWord();
-      toast('تم تنزيل ملف قائمة الدرجات الشهرية (Word)', 'success');
-    } catch (e: unknown) {
-      toast(e instanceof Error ? e.message : 'تعذر تنزيل ملف Word', 'error');
+      await api('/api/settings', {
+        method: 'PUT',
+        body: { [STORAGE_KEY]: JSON.stringify({ students, subtitle }) },
+      });
+      setDirty(false);
+      toast('تم حفظ الأسماء والدرجات بنجاح', 'success');
+    } catch (error: unknown) {
+      toast(error instanceof Error ? error.message : 'تعذر حفظ قائمة الدرجات', 'error');
+    } finally {
+      setSaving(false);
     }
   };
 
-  const downloadAsPdf = async () => {
+  const html = useMemo(() => buildMonthlyGradesHtml(students, subtitle), [students, subtitle]);
+
+  const downloadWord = () => {
+    const blob = new Blob(['\\ufeff', html], { type: 'application/msword;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const anchor = document.createElement('a');
+    anchor.href = url;
+    anchor.download = 'قائمة-الدرجات-الشهرية.doc';
+    anchor.click();
+    URL.revokeObjectURL(url);
+    toast('تم تجهيز ملف Word', 'success');
+  };
+
+  const downloadPdf = async () => {
     setPdfBusy(true);
     try {
-      await downloadPdf(html, 'قائمة الدرجات الشهرية.pdf');
-      toast('تم تنزيل ملف قائمة الدرجات الشهرية (PDF)', 'success');
-    } catch (e: unknown) {
-      toast(e instanceof Error ? e.message : 'تعذر تنزيل ملف PDF', 'error');
+      await downloadMonthlyGradesPdf(html);
+      toast('تم تنزيل ملف PDF', 'success');
+    } catch (error: unknown) {
+      toast(error instanceof Error ? error.message : 'تعذر تنزيل ملف PDF', 'error');
     } finally {
       setPdfBusy(false);
     }
   };
 
   const print = () => {
-    printHtml(html).catch((e: unknown) =>
-      toast(e instanceof Error ? e.message : 'تعذر الطباعة', 'error'),
+    printHtml(html).catch((error: unknown) =>
+      toast(error instanceof Error ? error.message : 'تعذر الطباعة', 'error'),
     );
   };
 
   return (
-    <div>
-      <div className="mb-6">
-        <h1 className="text-2xl sm:text-3xl font-bold mb-2">قائمة الدرجات الشهرية</h1>
-        <p className="text-slate-400">{MONTHLY_GRADES_TITLE} — 3 صفحات A4 مطابقة للنموذج المعتمد</p>
-      </div>
+    <div dir="rtl" className="space-y-5">
+      <header>
+        <h1 className="mb-2 text-2xl font-bold sm:text-3xl">قائمة الدرجات الشهرية</h1>
+        <p className="text-sm text-slate-400">{MONTHLY_GRADES_TITLE} — جدول قابل للتحرير والحفظ</p>
+      </header>
 
-      <div className="card card-static rounded-2xl p-5 sm:p-6 mb-6">
-        <div className="flex flex-wrap gap-3">
-          <button type="button" onClick={downloadWord} className="btn-primary px-5 py-3 rounded-xl text-white font-semibold flex items-center gap-2">
-            <Download className="w-5 h-5" /> تنزيل Word
+      <section className="card card-static rounded-2xl p-4 sm:p-5">
+        <label className="mb-2 block text-sm font-semibold" htmlFor="monthly-grades-subtitle">معلومات القائمة</label>
+        <input
+          id="monthly-grades-subtitle"
+          value={subtitle}
+          onChange={(event) => { setSubtitle(event.target.value); setDirty(true); }}
+          className="w-full rounded-xl border border-slate-600 bg-slate-900/60 px-3 py-3 text-white outline-none focus:border-blue-500"
+          placeholder="المعلم، المادة، الصف والشعبة"
+        />
+
+        <div className="mt-4 flex flex-wrap gap-2">
+          <button type="button" onClick={addStudent} className="btn-primary flex items-center gap-2 rounded-xl px-4 py-3 font-semibold text-white">
+            <Plus className="h-5 w-5" /> إضافة تلميذ
           </button>
-          <button type="button" disabled={pdfBusy} onClick={downloadAsPdf} className="px-5 py-3 rounded-xl bg-slate-700 hover:bg-slate-600 font-semibold flex items-center gap-2 transition disabled:opacity-50">
-            <FileDown className="w-5 h-5" /> {pdfBusy ? 'جارٍ التجهيز...' : 'تنزيل PDF'}
+          <button
+            type="button"
+            onClick={save}
+            disabled={saving || loading || !dirty}
+            className="flex items-center gap-2 rounded-xl bg-emerald-600 px-4 py-3 font-semibold text-white hover:bg-emerald-500 disabled:opacity-50"
+          >
+            <Save className="h-5 w-5" /> {saving ? 'جارٍ الحفظ...' : 'حفظ التغييرات'}
           </button>
-          <button type="button" onClick={print} className="px-5 py-3 rounded-xl bg-slate-700 hover:bg-slate-600 font-semibold flex items-center gap-2 transition">
-            <Printer className="w-5 h-5" /> طباعة
+          <button type="button" onClick={downloadWord} className="flex items-center gap-2 rounded-xl bg-blue-600 px-4 py-3 font-semibold text-white hover:bg-blue-500">
+            <Download className="h-5 w-5" /> تنزيل Word
+          </button>
+          <button
+            type="button"
+            disabled={pdfBusy || loading}
+            onClick={downloadPdf}
+            className="flex items-center gap-2 rounded-xl bg-slate-700 px-4 py-3 font-semibold text-white hover:bg-slate-600 disabled:opacity-50"
+          >
+            <FileDown className="h-5 w-5" /> {pdfBusy ? 'جارٍ تجهيز PDF...' : 'تنزيل PDF'}
+          </button>
+          <button type="button" onClick={print} className="flex items-center gap-2 rounded-xl bg-slate-700 px-4 py-3 font-semibold text-white hover:bg-slate-600">
+            <Printer className="h-5 w-5" /> طباعة
           </button>
         </div>
-      </div>
 
-      <div className="card card-static rounded-2xl p-3 sm:p-5 overflow-x-auto">
-        <iframe
-          title="معاينة قائمة الدرجات الشهرية"
-          srcDoc={html}
-          className="w-full h-[900px] bg-slate-200 rounded-xl border-0"
-        />
-      </div>
+        <p className="mt-3 text-xs text-slate-400">القائمة تبدأ فارغة. أضف أسماء التلاميذ ودرجاتهم، ثم اضغط «حفظ التغييرات» حتى تبقى محفوظة بحساب المدرسة.</p>
+        {dirty && <p className="mt-2 text-sm text-amber-300">توجد تغييرات غير محفوظة.</p>}
+      </section>
+
+      <section className="card card-static overflow-hidden rounded-2xl p-3 sm:p-5">
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 className="font-bold text-white">جدول الدرجات</h2>
+            <p className="text-xs text-slate-400">اسحب الجدول أفقياً حتى تشوف كل حقول الدرجات.</p>
+          </div>
+          <span className="rounded-lg bg-slate-800 px-3 py-1 text-xs text-slate-300">{students.length} تلميذ</span>
+        </div>
+
+        {loading ? (
+          <div className="p-8 text-center text-slate-400">جارٍ تحميل البيانات...</div>
+        ) : students.length === 0 ? (
+          <div className="rounded-xl border border-dashed border-slate-600 p-10 text-center text-slate-400">
+            ماكو أسماء بالجدول حالياً. اضغط «إضافة تلميذ» حتى تبدي.
+          </div>
+        ) : (
+          <div className="overflow-x-auto rounded-lg border border-slate-300 bg-white">
+            <table className="w-full min-w-[1250px] border-collapse text-center text-black" dir="rtl">
+              <colgroup>
+                <col style={{ width: 42 }} />
+                <col style={{ width: 190 }} />
+                {Array.from({ length: 15 }, (_, index) => <col key={index} style={{ width: 68 }} />)}
+              </colgroup>
+              <thead>
+                <tr>
+                  {MONTHLY_GRADES_HEADERS.map((label, index) => (
+                    <th
+                      key={label}
+                      className="border border-black bg-[#D9D9D9] p-1 text-xs font-bold"
+                      style={{
+                        height: 120,
+                        minWidth: index === 0 ? 42 : index === 1 ? 190 : 68,
+                        background: index === 6 ? '#FBD4B4' : index === 7 ? '#F2DBDB' : '#D9D9D9',
+                        verticalAlign: 'middle',
+                      }}
+                    >
+                      <span className={index > 1 ? 'inline-block [writing-mode:vertical-rl] rotate-180 whitespace-nowrap' : ''}>{label}</span>
+                    </th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {students.map((student, studentIndex) => (
+                  <tr key={student.id} className="h-11 bg-white">
+                    <td className="border border-black bg-[#F2F2F2] p-1 text-sm font-bold">{studentIndex + 1}</td>
+                    <td className="border border-black bg-[#F2F2F2] p-1">
+                      <div className="flex items-center gap-1">
+                        <input
+                          value={student.name}
+                          onChange={(event) => updateStudent(student.id, { name: event.target.value })}
+                          placeholder="اسم التلميذ"
+                          aria-label="اسم التلميذ"
+                          className="min-w-0 flex-1 bg-transparent p-2 text-right text-sm outline-none focus:bg-blue-50"
+                        />
+                        <button type="button" title="حذف التلميذ" aria-label="حذف التلميذ" onClick={() => deleteStudent(student.id)} className="rounded p-2 text-red-600 hover:bg-red-50">
+                          <Trash2 className="h-4 w-4" />
+                        </button>
+                      </div>
+                    </td>
+                    {student.grades.map((grade, gradeIndex) => (
+                      <td
+                        key={gradeIndex}
+                        className="border border-black p-0"
+                        style={{ background: gradeIndex === 4 ? '#FBD4B4' : gradeIndex === 5 ? '#F2DBDB' : gradeIndex === 9 || gradeIndex === 12 ? '#F2F2F2' : '#fff' }}
+                      >
+                        <input
+                          value={grade}
+                          onChange={(event) => updateGrade(student.id, gradeIndex, event.target.value)}
+                          inputMode="decimal"
+                          aria-label={`${MONTHLY_GRADES_HEADERS[gradeIndex + 2]} — ${student.name || studentIndex + 1}`}
+                          className="h-11 w-full min-w-[58px] bg-transparent px-1 text-center text-sm font-semibold tabular-nums outline-none focus:bg-blue-50"
+                        />
+                      </td>
+                    ))}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </section>
     </div>
   );
 }
